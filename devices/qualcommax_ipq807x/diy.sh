@@ -18,3 +18,8 @@ sed -i "/ECM_INTERFACE_RAWIP_ENABLE/d"  package/nss-packages/qca-nss-ecm/Makefil
 rm -rf package/nss-packages/nss-userspace-oss
 
 sed -i "s/luci uboot-envtools wpad-openssl/luci uboot-envtools wpad-mbedtls/" target/linux/qualcommax/Makefile
+
+# === LOCK BACKPORTS 6.18.55 (match running firmware, for A+B+C patches) ===
+sed -i 's/^PKG_VERSION:=.*/PKG_VERSION:=6.18.55/' package/kernel/mac80211/Makefile
+sed -i 's|^PKG_SOURCE_URL:=.*|PKG_SOURCE_URL:=https://github.com/openwrt/backports/releases/download/backports-v$(PKG_VERSION)|' package/kernel/mac80211/Makefile
+sed -i '/^PKG_HASH:=/d' package/kernel/mac80211/Makefile
