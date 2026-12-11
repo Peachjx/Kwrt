@@ -19,18 +19,17 @@ rm -rf package/nss-packages/nss-userspace-oss
 
 sed -i "s/luci uboot-envtools wpad-openssl/luci uboot-envtools wpad-mbedtls/" target/linux/qualcommax/Makefile
 
-# === LOCK BACKPORTS 6.18.55 (match running firmware, for ath11k fixes) ===
-sed -i 's/^PKG_VERSION:=.*/PKG_VERSION:=6.18.55/' package/kernel/mac80211/Makefile
-sed -i 's|^PKG_SOURCE_URL:=.*|PKG_SOURCE_URL:=https://github.com/openwrt/backports/releases/download/backports-v$(PKG_VERSION)|' package/kernel/mac80211/Makefile
-sed -i 's/^PKG_HASH:=.*/PKG_HASH:=ca3666d1b89a0399747fb9b9fd7b0a4d0a1568548198d800acaf7ca0e8659979/' package/kernel/mac80211/Makefile
 
+# === v4: DO NOT pin backports. LiBwrt 25.12-nss native = 6.18.67.
+# NSS patches (patches/nss/subsys/199-001,146,...) are authored for 6.18.67 tx.c.
+# Pinning to 6.18.55 (v2/v3) made those hunks fail (tx.c offset -43..-143).
+# Our A/B/C/D patches dry-run clean on Linux 6.18 (fuzz<=2), so keep native 6.18.67.
 # === ath11k fixes v2: install into mac80211 patch dir (backports-relative paths) ===
-# mac80211 build auto-applies patches/ath11k/*.patch after unpacking backports 6.18.55.
 # CRITICAL: LiBwrt mac80211 clone brings its own 900+ ath11k patches (incl. the
 # incompatible 950-idempotent and 950-CE-IRQ). Wipe them all so ONLY our 5 remain.
 rm -rf package/kernel/mac80211/patches/ath11k
 mkdir -p package/kernel/mac80211/patches/ath11k
-# A: PTK rekey in-place. Keep existing 6.18.55-adapted version (= upstream 992 adapted;
+# A: PTK rekey in-place. Keep existing 6.18-adapted version (= upstream 992 adapted;
 #    992 raw is for 7.2 and drops the keylen field that 6.18.55 still needs).
 cp devices/qualcommax_ipq807x/patches/901-A_ptk_replace.patch package/kernel/mac80211/patches/ath11k/901-ath11k-ptk-replace.patch
 # B: RX use-after-free fix
