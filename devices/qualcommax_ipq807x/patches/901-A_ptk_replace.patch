@@ -1,7 +1,7 @@
-diff --git a/drivers/net/wireless/ath/ath11k/core.h b/drivers/net/wireless/ath/ath11k/core.h
+diff --git a/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/core.h b/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/core.h
 index a0d725923ef2..f56fa9edcbfd 100644
---- a/drivers/net/wireless/ath/ath11k/core.h
-+++ b/drivers/net/wireless/ath/ath11k/core.h
+--- a/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/core.h
++++ b/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/core.h
 @@ -571,6 +571,15 @@ struct ath11k_sta {
  	bool use_4addr_set;
  	u16 tcl_metadata;
@@ -18,10 +18,10 @@ index a0d725923ef2..f56fa9edcbfd 100644
  	/* Protected with ar->data_lock */
  	enum ath11k_wmi_peer_ps_state peer_ps_state;
  	u64 ps_start_time;
-diff --git a/drivers/net/wireless/ath/ath11k/dp_rx.c b/drivers/net/wireless/ath/ath11k/dp_rx.c
+diff --git a/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/dp_rx.c b/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/dp_rx.c
 index 6d95f7b343a5..acdff945cd1d 100644
---- a/drivers/net/wireless/ath/ath11k/dp_rx.c
-+++ b/drivers/net/wireless/ath/ath11k/dp_rx.c
+--- a/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/dp_rx.c
++++ b/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/dp_rx.c
 @@ -3276,6 +3276,10 @@ static int ath11k_dp_rx_h_verify_tkip_mic(struct ath11k *ar, struct ath11k_peer
  		key_idx = peer->mcast_keyidx;
  
@@ -33,10 +33,10 @@ index 6d95f7b343a5..acdff945cd1d 100644
  
  	data = msdu->data + head_len;
  	data_len = msdu->len - head_len - tail_len;
-diff --git a/drivers/net/wireless/ath/ath11k/mac.c b/drivers/net/wireless/ath/ath11k/mac.c
+diff --git a/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/mac.c b/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/mac.c
 index 1a237adaa37d..42019e0641f9 100644
---- a/drivers/net/wireless/ath/ath11k/mac.c
-+++ b/drivers/net/wireless/ath/ath11k/mac.c
+--- a/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/mac.c
++++ b/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/mac.c
 @@ -4509,6 +4509,34 @@ static int ath11k_set_group_keys(struct ath11k_vif *arvif)
  	return first_errno;
  }
