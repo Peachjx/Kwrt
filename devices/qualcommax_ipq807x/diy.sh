@@ -26,6 +26,9 @@ sed -i 's/^PKG_HASH:=.*/PKG_HASH:=ca3666d1b89a0399747fb9b9fd7b0a4d0a1568548198d8
 
 # === ath11k fixes v2: install into mac80211 patch dir (backports-relative paths) ===
 # mac80211 build auto-applies patches/ath11k/*.patch after unpacking backports 6.18.55.
+# CRITICAL: LiBwrt mac80211 clone brings its own 900+ ath11k patches (incl. the
+# incompatible 950-idempotent and 950-CE-IRQ). Wipe them all so ONLY our 5 remain.
+rm -rf package/kernel/mac80211/patches/ath11k
 mkdir -p package/kernel/mac80211/patches/ath11k
 # A: PTK rekey in-place. Keep existing 6.18.55-adapted version (= upstream 992 adapted;
 #    992 raw is for 7.2 and drops the keylen field that 6.18.55 still needs).
