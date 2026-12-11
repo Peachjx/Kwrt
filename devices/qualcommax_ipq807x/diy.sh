@@ -23,3 +23,17 @@ sed -i "s/luci uboot-envtools wpad-openssl/luci uboot-envtools wpad-mbedtls/" ta
 sed -i 's/^PKG_VERSION:=.*/PKG_VERSION:=6.18.55/' package/kernel/mac80211/Makefile
 sed -i 's|^PKG_SOURCE_URL:=.*|PKG_SOURCE_URL:=https://github.com/openwrt/backports/releases/download/backports-v$(PKG_VERSION)|' package/kernel/mac80211/Makefile
 sed -i '/^PKG_HASH:=/d' package/kernel/mac80211/Makefile
+
+
+# === A+B+C ath11k fixes: install into mac80211 patch dir (backports-relative paths) ===
+# Top-level Apply patches cannot touch ath11k sources (unpacked only at build time).
+# mac80211 build auto-applies patches/ath11k/*.patch after unpacking backports 6.18.55.
+mkdir -p package/kernel/mac80211/patches/ath11k
+cp devices/qualcommax_ipq807x/patches/901-A_ptk_replace.patch package/kernel/mac80211/patches/ath11k/901-ath11k-ptk-replace.patch
+cp devices/qualcommax_ipq807x/patches/902-B_rx_uaf.patch package/kernel/mac80211/patches/ath11k/902-ath11k-rx-uaf.patch
+cp devices/qualcommax_ipq807x/patches/903-C_firmware_recovery.patch package/kernel/mac80211/patches/ath11k/903-ath11k-firmware-recovery.patch
+# remove from top-level so workflow Apply patches does not try to apply them to openwrt tree
+rm -f devices/qualcommax_ipq807x/patches/901-A_ptk_replace.patch
+rm -f devices/qualcommax_ipq807x/patches/902-B_rx_uaf.patch
+rm -f devices/qualcommax_ipq807x/patches/903-C_firmware_recovery.patch
+echo 'A+B+C patches staged into package/kernel/mac80211/patches/ath11k/'
