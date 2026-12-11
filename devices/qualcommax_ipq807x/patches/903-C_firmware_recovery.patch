@@ -1,7 +1,7 @@
-diff --git a/package/kernel/mac80211/backport-include/linux/slab.h b/package/kernel/mac80211/backport-include/linux/slab.h
+diff --git a/backport-include/linux/slab.h b/backport-include/linux/slab.h
 index 8d0cb25..1324ebf 100644
---- a/package/kernel/mac80211/backport-include/linux/slab.h
-+++ b/package/kernel/mac80211/backport-include/linux/slab.h
+--- a/backport-include/linux/slab.h
++++ b/backport-include/linux/slab.h
 @@ -7,4 +7,10 @@
  #define kfree_sensitive(x)	kzfree(x)
  #endif
@@ -13,10 +13,10 @@ index 8d0cb25..1324ebf 100644
 +#endif
 +
  #endif /* __BACKPORT_SLAB_H */
-diff --git a/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/Kconfig b/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/Kconfig
+diff --git a/drivers/net/wireless/ath/ath11k/Kconfig b/drivers/net/wireless/ath/ath11k/Kconfig
 index f8e2af0..7ff95be 100644
---- a/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/Kconfig
-+++ b/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/Kconfig
+--- a/drivers/net/wireless/ath/ath11k/Kconfig
++++ b/drivers/net/wireless/ath/ath11k/Kconfig
 @@ -18,6 +18,8 @@ config ATH11K_AHB
  	depends on m
  	depends on ATH11K
@@ -26,10 +26,10 @@ index f8e2af0..7ff95be 100644
  	help
  	  This module adds support for AHB bus
  
-diff --git a/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/ahb.c b/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/ahb.c
+diff --git a/drivers/net/wireless/ath/ath11k/ahb.c b/drivers/net/wireless/ath/ath11k/ahb.c
 index a513596..5d59fa0 100644
---- a/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/ahb.c
-+++ b/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/ahb.c
+--- a/drivers/net/wireless/ath/ath11k/ahb.c
++++ b/drivers/net/wireless/ath/ath11k/ahb.c
 @@ -235,9 +235,9 @@ static void __ath11k_ahb_ext_irq_disable(struct ath11k_base *ab)
  	for (i = 0; i < ATH11K_EXT_IRQ_GRP_NUM_MAX; i++) {
  		struct ath11k_ext_irq_grp *irq_grp = &ab->ext_irq_grp[i];
@@ -42,10 +42,10 @@ index a513596..5d59fa0 100644
  			napi_synchronize(&irq_grp->napi);
  			napi_disable(&irq_grp->napi);
  			irq_grp->napi_enabled = false;
-diff --git a/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/ahb.h b/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/ahb.h
+diff --git a/drivers/net/wireless/ath/ath11k/ahb.h b/drivers/net/wireless/ath/ath11k/ahb.h
 index 415ddfd..1ad0cdb 100644
---- a/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/ahb.h
-+++ b/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/ahb.h
+--- a/drivers/net/wireless/ath/ath11k/ahb.h
++++ b/drivers/net/wireless/ath/ath11k/ahb.h
 @@ -23,6 +23,8 @@ struct ath11k_base;
  
  struct ath11k_ahb {
@@ -55,10 +55,10 @@ index 415ddfd..1ad0cdb 100644
  	struct {
  		struct device *dev;
  		struct iommu_domain *iommu_domain;
-diff --git a/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/ce.c b/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/ce.c
+diff --git a/drivers/net/wireless/ath/ath11k/ce.c b/drivers/net/wireless/ath/ath11k/ce.c
 index a7a1636..7bbd32b 100644
---- a/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/ce.c
-+++ b/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/ce.c
+--- a/drivers/net/wireless/ath/ath11k/ce.c
++++ b/drivers/net/wireless/ath/ath11k/ce.c
 @@ -746,6 +746,12 @@ int ath11k_ce_send(struct ath11k_base *ab, struct sk_buff *skb, u8 pipe_id,
  
  	spin_lock_bh(&ab->ce.ce_lock);
@@ -80,10 +80,10 @@ index a7a1636..7bbd32b 100644
  	spin_unlock_bh(&ab->ce.ce_lock);
  
  	return ret;
-diff --git a/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/core.c b/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/core.c
+diff --git a/drivers/net/wireless/ath/ath11k/core.c b/drivers/net/wireless/ath/ath11k/core.c
 index 78a1b0e..bca094f 100644
---- a/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/core.c
-+++ b/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/core.c
+--- a/drivers/net/wireless/ath/ath11k/core.c
++++ b/drivers/net/wireless/ath/ath11k/core.c
 @@ -92,6 +92,7 @@ static const struct ath11k_hw_params ath11k_hw_params[] = {
  		.coldboot_cal_mm = true,
  		.coldboot_cal_ftm = true,
@@ -161,10 +161,10 @@ index 78a1b0e..bca094f 100644
  	init_waitqueue_head(&ab->qmi.cold_boot_waitq);
  	INIT_WORK(&ab->restart_work, ath11k_core_restart);
  	INIT_WORK(&ab->update_11d_work, ath11k_update_11d);
-diff --git a/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/hw.h b/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/hw.h
+diff --git a/drivers/net/wireless/ath/ath11k/hw.h b/drivers/net/wireless/ath/ath11k/hw.h
 index 52d9f4c..226f4fa 100644
---- a/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/hw.h
-+++ b/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/hw.h
+--- a/drivers/net/wireless/ath/ath11k/hw.h
++++ b/drivers/net/wireless/ath/ath11k/hw.h
 @@ -190,6 +190,7 @@ struct ath11k_hw_params {
  	bool coldboot_cal_mm;
  	bool coldboot_cal_ftm;
@@ -173,10 +173,10 @@ index 52d9f4c..226f4fa 100644
  	int fw_mem_mode;
  	u32 num_vdevs;
  	u32 num_peers;
-diff --git a/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/pcic.c b/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/pcic.c
+diff --git a/drivers/net/wireless/ath/ath11k/pcic.c b/drivers/net/wireless/ath/ath11k/pcic.c
 index fc6e7da..8cc3018 100644
---- a/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/pcic.c
-+++ b/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/pcic.c
+--- a/drivers/net/wireless/ath/ath11k/pcic.c
++++ b/drivers/net/wireless/ath/ath11k/pcic.c
 @@ -456,9 +456,9 @@ static void __ath11k_pcic_ext_irq_disable(struct ath11k_base *ab)
  	for (i = 0; i < ATH11K_EXT_IRQ_GRP_NUM_MAX; i++) {
  		struct ath11k_ext_irq_grp *irq_grp = &ab->ext_irq_grp[i];
@@ -189,10 +189,10 @@ index fc6e7da..8cc3018 100644
  			napi_synchronize(&irq_grp->napi);
  			napi_disable(&irq_grp->napi);
  			irq_grp->napi_enabled = false;
-diff --git a/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/wmi.c b/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/wmi.c
+diff --git a/drivers/net/wireless/ath/ath11k/wmi.c b/drivers/net/wireless/ath/ath11k/wmi.c
 index 3305ec6..f8d710f 100644
---- a/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/wmi.c
-+++ b/package/kernel/mac80211/drivers/net/wireless/ath/ath11k/wmi.c
+--- a/drivers/net/wireless/ath/ath11k/wmi.c
++++ b/drivers/net/wireless/ath/ath11k/wmi.c
 @@ -312,6 +312,10 @@ int ath11k_wmi_cmd_send(struct ath11k_pdev_wmi *wmi, struct sk_buff *skb,
  
  	might_sleep();
@@ -212,10 +212,10 @@ index 3305ec6..f8d710f 100644
  
  	return 0;
  }
-diff --git a/package/kernel/mac80211/net/wireless/core.c b/package/kernel/mac80211/net/wireless/core.c
+diff --git a/net/wireless/core.c b/net/wireless/core.c
 index d170ecf..93e98a1 100644
---- a/package/kernel/mac80211/net/wireless/core.c
-+++ b/package/kernel/mac80211/net/wireless/core.c
+--- a/net/wireless/core.c
++++ b/net/wireless/core.c
 @@ -158,9 +158,7 @@ static int cfg80211_switch_wdev_netns(struct wireless_dev *wdev,
  	if (!wdev->netdev)
  		return 0;
