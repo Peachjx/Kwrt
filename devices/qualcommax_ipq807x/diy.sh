@@ -9,7 +9,7 @@ wget -N https://github.com/LiBwrt/LibWrt/raw/refs/heads/25.12-nss/include/image-
 wget -N https://github.com/LiBwrt/LibWrt/raw/refs/heads/25.12-nss/config/Config-ipq.in -P config/
 wget -N https://github.com/LiBwrt/LibWrt/raw/refs/heads/25.12-nss/Config.in -P ./
 
-rm -rf feeds/kiddin9/shortcut-fe 
+rm -rf feeds/kiddin9/shortcut-fe
 
 git clone https://github.com/laipeng668/nss-packages.git -b NSS-LibWrt package/nss-packages
 git clone https://github.com/qosmio/sqm-scripts-nss.git package/sqm-scripts-nss
@@ -19,21 +19,28 @@ rm -rf package/nss-packages/nss-userspace-oss
 
 sed -i "s/luci uboot-envtools wpad-openssl/luci uboot-envtools wpad-mbedtls/" target/linux/qualcommax/Makefile
 
-# === LOCK BACKPORTS 6.18.55 (match running firmware, for A+B+C patches) ===
+# === LOCK BACKPORTS 6.18.55 (match running firmware, for ath11k fixes) ===
 sed -i 's/^PKG_VERSION:=.*/PKG_VERSION:=6.18.55/' package/kernel/mac80211/Makefile
 sed -i 's|^PKG_SOURCE_URL:=.*|PKG_SOURCE_URL:=https://github.com/openwrt/backports/releases/download/backports-v$(PKG_VERSION)|' package/kernel/mac80211/Makefile
 sed -i 's/^PKG_HASH:=.*/PKG_HASH:=ca3666d1b89a0399747fb9b9fd7b0a4d0a1568548198d800acaf7ca0e8659979/' package/kernel/mac80211/Makefile
 
-
-# === A+B+C ath11k fixes: install into mac80211 patch dir (backports-relative paths) ===
-# Top-level Apply patches cannot touch ath11k sources (unpacked only at build time).
+# === ath11k fixes v2: install into mac80211 patch dir (backports-relative paths) ===
 # mac80211 build auto-applies patches/ath11k/*.patch after unpacking backports 6.18.55.
 mkdir -p package/kernel/mac80211/patches/ath11k
+# A: PTK rekey in-place. Keep existing 6.18.55-adapted version (= upstream 992 adapted;
+#    992 raw is for 7.2 and drops the keylen field that 6.18.55 still needs).
 cp devices/qualcommax_ipq807x/patches/901-A_ptk_replace.patch package/kernel/mac80211/patches/ath11k/901-ath11k-ptk-replace.patch
+# B: RX use-after-free fix
 cp devices/qualcommax_ipq807x/patches/902-B_rx_uaf.patch package/kernel/mac80211/patches/ath11k/902-ath11k-rx-uaf.patch
-cp devices/qualcommax_ipq807x/patches/903-C_firmware_recovery.patch package/kernel/mac80211/patches/ath11k/903-ath11k-firmware-recovery.patch
-# remove from top-level so workflow Apply patches does not try to apply them to openwrt tree
+# C: upstream firmware-crash IRQ handling (Bairaktaris series, upstream-reviewed)
+cp devices/qualcommax_ipq807x/patches/950-ce-irq-ahb.patch package/kernel/mac80211/patches/ath11k/950-ath11k-ce-irq-ahb.patch
+cp devices/qualcommax_ipq807x/patches/951-crash-irq.patch package/kernel/mac80211/patches/ath11k/951-ath11k-crash-irq.patch
+# D: RX buffer OOM mitigation - halve RX/monitor rings for 406MB AX3600 (enspect)
+cp devices/qualcommax_ipq807x/patches/955-shrink-rings.patch package/kernel/mac80211/patches/ath11k/955-ath11k-shrink-rings.patch
+# remove from top-level so workflow Apply patches does not try them on the openwrt tree
 rm -f devices/qualcommax_ipq807x/patches/901-A_ptk_replace.patch
 rm -f devices/qualcommax_ipq807x/patches/902-B_rx_uaf.patch
-rm -f devices/qualcommax_ipq807x/patches/903-C_firmware_recovery.patch
-echo 'A+B+C patches staged into package/kernel/mac80211/patches/ath11k/'
+rm -f devices/qualcommax_ipq807x/patches/950-ce-irq-ahb.patch
+rm -f devices/qualcommax_ipq807x/patches/951-crash-irq.patch
+rm -f devices/qualcommax_ipq807x/patches/955-shrink-rings.patch
+echo 'ath11k v2 patches staged: A(992-adapted)+B+C(950+951 upstream)+D(shrink rings)'
