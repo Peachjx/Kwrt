@@ -212,38 +212,3 @@ index 3305ec6..f8d710f 100644
  
  	return 0;
  }
-diff --git a/net/wireless/core.c b/net/wireless/core.c
---- a/net/wireless/core.c
-+++ b/net/wireless/core.c
-@@ -162,11 +162,9 @@
- 	list_for_each_entry(wdev, &rdev->wiphy.wdev_list, list) {
- 		if (!wdev->netdev)
- 			continue;
--		wdev->netdev->netns_immutable = false;
- 		err = dev_change_net_namespace(wdev->netdev, net, "wlan%d");
- 		if (err)
- 			break;
--		wdev->netdev->netns_immutable = true;
- 	}
- 
- 	if (err) {
-@@ -178,11 +176,9 @@
- 						     list) {
- 			if (!wdev->netdev)
- 				continue;
--			wdev->netdev->netns_immutable = false;
- 			err = dev_change_net_namespace(wdev->netdev, net,
- 							"wlan%d");
- 			WARN_ON(err);
--			wdev->netdev->netns_immutable = true;
- 		}
- 
- 		return err;
-@@ -1549,7 +1545,6 @@
- 		SET_NETDEV_DEVTYPE(dev, &wiphy_type);
- 		wdev->netdev = dev;
- 		/* can only change netns with wiphy */
--		dev->netns_immutable = true;
- 
- 		cfg80211_init_wdev(wdev);
- 		break;
