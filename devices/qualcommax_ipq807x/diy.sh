@@ -39,6 +39,10 @@ cp "$PD/9A_ptk_replace.patch"   package/kernel/mac80211/patches/nss/ath11k/9901-
 cp "$PD/9B_rx_uaf.patch"        package/kernel/mac80211/patches/nss/ath11k/9902-ath11k-rx-uaf.patch
 cp "$PD/9C_firmware_recovery.patch" package/kernel/mac80211/patches/nss/ath11k/9903-ath11k-fw-recovery-ahb.patch
 
+# 2a2) 继承 v8 的 951-crash-irq（固件崩溃后 IRQ 恢复），当前系统即带此修复
+[ -f "$PD/951-crash-irq.patch" ] && \
+    cp "$PD/951-crash-irq.patch" package/kernel/mac80211/patches/nss/ath11k/9992-ath11k-crash-irq.patch
+
 # 2b) PR #26161 的 firmware-crash recovery 系列（957-968，作者 AX3600 9/9 实测）
 # 这些是未合主线的 RFC 补丁，编入以 hardened 固件崩溃后的恢复路径。
 i=10
@@ -54,8 +58,16 @@ done
 echo "ath11k full-restore: A+B+C + recovery series staged ($i patches)"
 
 # --- 3) 清掉 devices 下的源补丁，避免 workflow 的 Apply-patches 步骤
-#     把它们误应用到 openwrt 根目录（ath11k 驱动路径不存在 -> exit 123）
+#     把它们误应用到 openwrt 根目录（ath11k 驱动路径不存在 -> exit 123）。
+#     这一步是 v8 编译成功的必要逻辑，fullrestore 首次编译时遗漏导致 exit 123。
 rm -f "$PD"/9A_ptk_replace.patch "$PD"/9B_rx_uaf.patch "$PD"/9C_firmware_recovery.patch
+# v8 遗留/被污染的顶层 ath11k 补丁：901/902 已有等价物(9901/9902)，950 为
+# LiBwrt 原生 idempotent 重复，955 为测试残留，951 已 stage 为 9992。
+rm -f "$PD"/901-A_ptk_replace.patch "$PD"/902-B_rx_uaf.patch \
+      "$PD"/950-ce-irq-ahb.patch "$PD"/951-crash-irq.patch "$PD"/955-shrink-rings.patch
+# Config-images 在 target 下是被污染成 ath11k dp.h 的旧版本；删掉后由
+# workflow 的 `cp -rn devices/common/patches` 用正确的 config 补丁填充。
+rm -f "$PD"/Config-images.patch
 rm -rf "$PD"/recovery
 
 echo '=== full-restore diy.sh done ==='
