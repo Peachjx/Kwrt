@@ -31,4 +31,9 @@ cp devices/qualcommax_ipq807x/patches/901-A_ptk_replace.patch package/kernel/mac
 cp devices/qualcommax_ipq807x/patches/951-crash-irq.patch package/kernel/mac80211/patches/nss/ath11k/9992-ath11k-crash-irq.patch
 rm -f devices/qualcommax_ipq807x/patches/901-A_ptk_replace.patch
 rm -f devices/qualcommax_ipq807x/patches/951-crash-irq.patch
-echo 'ath11k v7: A(PTK)+951(crash-IRQ) appended as 9991-9992 after native chain'
+rm -f devices/qualcommax_ipq807x/patches/902-B_rx_uaf.patch
+rm -f devices/qualcommax_ipq807x/patches/950-ce-irq-ahb.patch
+rm -f devices/qualcommax_ipq807x/patches/955-shrink-rings.patch
+# v8: also remove B/950/955 sources from devices/ so the workflow Apply-patches step
+# does NOT try to apply them to the openwrt root (they are ath11k driver paths -> can't find file -> exit 123).
+echo 'ath11k v8: A+951 staged as 9991-9992; duplicate sources removed'
