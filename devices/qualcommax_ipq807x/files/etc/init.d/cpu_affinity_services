@@ -1,0 +1,75 @@
+#!/bin/sh /etc/rc.common
+######################################################################
+# cpu_affinity_services - 把后台服务挪离 CPU0，专留给 ath11k CE 中断
+# CE IRQ 已全绑 CPU0(aff=1)以避免寄存器RMW竞态；此脚本把应用层服务
+# 绑到 CPU1-3，减少与 CE 软中断/中断抢占 CPU0。
+# 分组:
+#   CPU1-2 (mask 6): 网页/管理 uhttpd rpcd ubusd ttyd uwsgi bandix
+#   CPU2-3 (mask c): 网络守护 dnsmasq hostapd wpa_supplicant netifd dpi_bypass
+#   CPU3   (mask 8): 计算密集 ua3f multidial_api
+# 注意: 不碰任何 IRQ 亲和性(由 /etc/init.d/smp_affinity 管理)。
+######################################################################
+
+START=99
+
+PROG=cpu_affinity_services
+
+# taskset mask 必须是 HEX: CPU1+2=6, CPU2+3=c(不是12!), CPU3=8, 全核=f
+pin_by_name() {
+    name="$1"; mask="$2"
+    ps w | grep -F "$name" | grep -v grep | grep -v "cpu_affinity" | awk '{print $1}' | while read -r pid; do
+        [ -n "$pid" ] || continue
+        cur=$(taskset -pc "$pid" 2>/dev/null | grep -oE '[0-9,\-]+$')
+        [ "$cur" = "$(mask_to_list "$mask")" ] && continue
+        taskset -p "$mask" "$pid" >/dev/null 2>&1 && \
+            logger -t "$PROG" "pid=$pid $name -> CPUs($mask)"
+    done
+}
+
+mask_to_list() {
+    case "$1" in
+        6) echo "1-2";;
+        c|C) echo "2-3";;
+        8) echo "3";;
+        2) echo "1";;
+        4) echo "2";;
+        f) echo "0-3";;
+        *) echo "$1";;
+    esac
+}
+
+start() {
+    # 网页/管理服务 -> CPU1-2
+    pin_by_name '/usr/sbin/uhttpd'  6
+    pin_by_name '/sbin/rpcd'    6
+    pin_by_name '/sbin/ubusd'   6
+    pin_by_name '/usr/bin/ttyd' 6
+    pin_by_name 'uwsgi'         6
+    pin_by_name '/usr/bin/bandix' 6
+
+    # 网络守护 -> CPU2-3 (靠近EDMA所在CPU2)
+    pin_by_name '/usr/sbin/dnsmasq' c
+    pin_by_name '/usr/sbin/hostapd' c
+    pin_by_name '/usr/sbin/wpa_supplicant' c
+    pin_by_name '/sbin/netifd' c
+    pin_by_name 'dpi_bypass.sh' c
+
+    # 计算密集 -> CPU3
+    pin_by_name '/usr/bin/ua3f' 8
+    pin_by_name 'multidial_api.py' 8
+
+    logger -t "$PROG" "service CPU affinity applied (CE IRQ stays on CPU0)"
+}
+
+stop() {
+    # 还原到全核
+    for name in '/usr/sbin/uhttpd' '/sbin/rpcd' '/sbin/ubusd' '/usr/bin/ttyd' 'uwsgi' \
+                '/usr/bin/bandix' '/usr/sbin/dnsmasq' '/usr/sbin/hostapd' \
+                '/usr/sbin/wpa_supplicant' '/sbin/netifd' 'dpi_bypass.sh' \
+                '/usr/bin/ua3f' 'multidial_api.py'; do
+        ps w | grep -F "$name" | grep -v grep | grep -v "cpu_affinity" | awk '{print $1}' | while read -r pid; do
+            taskset -p f "$pid" >/dev/null 2>&1
+        done
+    done
+    logger -t "$PROG" "service CPU affinity reset to all cores"
+}

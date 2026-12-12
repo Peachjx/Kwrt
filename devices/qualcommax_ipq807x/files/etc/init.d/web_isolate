@@ -1,0 +1,51 @@
+#!/bin/sh
+# Web service isolation: keep LuCI/uhttpd/uwsgi from killing the router.
+# 1) OOM priority inversion: web daemons die FIRST (never protected)
+# 2) cgroup memory ceiling: web service tree hard-capped
+# Runs on boot and every minute via cron (procd resets adj on respawn).
+CG_LIMIT=$(( 48 * 1024 * 1024 ))
+CG_SWAP=$(( 16 * 1024 * 1024 ))
+
+enable_mem_ctrl() {
+    # cgroup v2: memory controller must be enabled in PARENT's subtree_control
+    # before child dirs get their own memory.max file.
+    for ctl in /sys/fs/cgroup/cgroup.subtree_control \
+               /sys/fs/cgroup/services/cgroup.subtree_control; do
+        [ -f "$ctl" ] || continue
+        case " $(cat "$ctl" 2>/dev/null) " in
+            *" memory "*) ;;
+            *) echo "+memory" > "$ctl" 2>/dev/null ;;
+        esac
+    done
+    for svc in uhttpd uwsgi prometheus-node-exporter-lua; do
+        ctl=/sys/fs/cgroup/services/$svc/cgroup.subtree_control
+        [ -f "$ctl" ] || continue
+        case " $(cat "$ctl" 2>/dev/null) " in
+            *" memory "*) ;;
+            *) echo "+memory" > "$ctl" 2>/dev/null ;;
+        esac
+    done
+}
+
+apply() {
+    # 1) OOM: web services FIRST to die, not protected.
+    for name in uhttpd uwsgi; do
+        for p in $(pidof "$name" 2>/dev/null); do
+            [ -w "/proc/$p/oom_score_adj" ] && echo 800 > "/proc/$p/oom_score_adj" 2>/dev/null
+        done
+    done
+    # 2) cgroup memory ceiling on the whole web service tree.
+    enable_mem_ctrl
+    for svc in uhttpd uwsgi prometheus-node-exporter-lua; do
+        for d in /sys/fs/cgroup/services/$svc/instance* /sys/fs/cgroup/services/$svc; do
+            [ -d "$d" ] || continue
+            [ -f "$d/memory.max" ] && echo "$CG_LIMIT" > "$d/memory.max" 2>/dev/null
+            [ -f "$d/memory.swap.max" ] && echo "$CG_SWAP" > "$d/memory.swap.max" 2>/dev/null
+        done
+    done
+}
+
+case "$1" in
+    start|restart) apply ;;
+    *) echo "Usage: $0 {start|restart}" ;;
+esac

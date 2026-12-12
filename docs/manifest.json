@@ -1,0 +1,27 @@
+{
+  "generated": "2026-12-13 02:22:22",
+  "source_router": "172.31.255.1 (Xiaomi AX3600 / IPQ8074)",
+  "files_count": 109,
+  "sanitized_configs": [
+    "campus_auth"
+  ],
+  "secret_scan": "clean",
+  "base_firmware": "LiBwrt 25.12-nss / kernel 6.12.121 / backports 6.18.x / ath11k FW 2.12-01460",
+  "included_fixes": [
+    "Vantage Dashboard 主页(67静态资源+menu+rpcd+overview.js)",
+    "ath11k A=PTK replace / B=RX UAF / C=firmware recovery AHB",
+    "WiFi信号修复(60_wifi.js/wireless.js/luci.vantage ACK回退)",
+    "MITM 500修复+UA3F控制器恢复",
+    "探针(router/ath11k/mem/hs_watchdog)",
+    "多拨+聚合+出口绑定+fallback_egress+新设备WAN防护",
+    "UA3F 443/游戏端口 passthru 自愈",
+    "mem_guard 去敏化",
+    "游戏标签/域名数据",
+    "cron全套17项"
+  ],
+  "post_flash_todo": [
+    "填写校园网账号密码(campus_auth.auth / mdacct1 / multidial)",
+    "核对 WAN/MAC 绑定与当前一致",
+    "Ctrl+F5 强刷确认 Dashboard 与 WiFi 信号"
+  ]
+}

@@ -1,0 +1,18 @@
+# User-maintained domain -> platform/game labels.
+# NEVER wiped by the weekly game_domains_update.sh (only domain_labels.txt is).
+# Format: <domain><TAB><label>.  Subdomain / brand-root matching applies.
+# These fill in domains matched by broad parent-domain rules that were missing
+# from the subscribed table (previously showed "游戏/平台域名").
+# NOTE: use FULL domains, not broad roots like "ingame.qq.com", otherwise the
+# brand-root rule would steal hits from real games (pvp.ingame.qq.com=王者荣耀).
+
+# --- Tencent game platform host matched via game.qq.com parent rule ---
+app.ingame.qq.com	腾讯游戏平台
+
+# --- aiyituo: matched via broad CDN rule; ad/promotion domain, not a game ---
+cdn.aiyituo.com	爱益拓（广告/推广）
+ad.aiyituo.com	爱益拓（广告/推广）
+aiyituo.com	爱益拓（广告/推广）
+
+# --- Tencent OSGame / 腾讯先锋云游戏 (matched via osgame.qq.com parent rule) ---
+osgame.qq.com	腾讯先锋云游戏
