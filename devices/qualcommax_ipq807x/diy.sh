@@ -53,7 +53,8 @@ for p in "$PD"/recovery/95*.patch "$PD"/recovery/96*.patch; do
     b=$(basename "$p")
     # 跳过 9692（PTK，已由 9901 提供等价 v2）
     # 跳过 958（与 9C/原生 CRASH_FLUSH 逻辑重叠，Hunk#1/#3 FAILED）
-    case "$b" in 9692-*|958-*) continue ;; esac
+    # 跳过 960（clear CRASH_FLUSH，Hunk#3 在无 9C 的真实环境 FAILED）
+    case "$b" in 9692-*|958-*|960-*) continue ;; esac
     cp "$p" "package/kernel/mac80211/patches/nss/ath11k/99${i}-${b}"
     i=$((i+1))
 done
