@@ -37,10 +37,13 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  3 files changed, 168 insertions(+)
 --- a/drivers/net/wireless/ath/ath11k/core.h
 +++ b/drivers/net/wireless/ath/ath11k/core.h
-@@ -542,6 +542,38 @@
- enum ath11k_amsdu_subfrm_num {
- 	ATH11K_AMSDU_SUBFRM_NUM_1,
- 	ATH11K_AMSDU_SUBFRM_NUM_2,
+@@ -592,12 +592,46 @@
+ 	u32 failed_bytes;
+ 	u32 retry_bytes;
+ };
+ 
+ DECLARE_EWMA(avg_rssi, 10, 8)
+ 
 +/* over about the last 8 samples */
 +DECLARE_EWMA(aql, 4, 8)
 +
@@ -73,17 +76,28 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 +	u32 high_us;
 +	unsigned long set_jiffies;
 +};
- 	ATH11K_AMSDU_SUBFRM_NUM_3,
- 	ATH11K_AMSDU_SUBFRM_NUM_4,
- 	ATH11K_AMSDU_SUBFRM_NUM_MORE,
-@@ -568,6 +600,7 @@
- 	u64 vht[ATH11K_COUNTER_TYPE_MAX][ATH11K_VHT_MCS_NUM];
- 	u64 he[ATH11K_COUNTER_TYPE_MAX][ATH11K_HE_MCS_NUM];
- 	u64 bw[ATH11K_COUNTER_TYPE_MAX][ATH11K_BW_NUM];
++
++
+ struct ath11k_sta {
+ 	struct ath11k_vif *arvif;
+ 
+ 	/* the following are protected by ar->data_lock */
+ 	u32 changed; /* IEEE80211_RC_* */
+ 	u32 bw;
+@@ -607,12 +641,13 @@
+ 
+ 	struct work_struct update_wk;
+ 	struct work_struct set_4addr_wk;
+ 	struct rate_info txrate;
+ 	u32 peer_nss;
+ 	struct rate_info last_txrate;
 +	struct ath11k_sta_aql aql[IEEE80211_NUM_ACS];
- 	u64 nss[ATH11K_COUNTER_TYPE_MAX][ATH11K_NSS_NUM];
- 	u64 gi[ATH11K_COUNTER_TYPE_MAX][ATH11K_GI_NUM];
- 	u64 transmit_type[ATH11K_COUNTER_TYPE_MAX][HAL_RX_RECEPTION_TYPE_MAX];
+ 	u64 rx_duration;
+ 	u64 tx_duration;
+ 	u8 rssi_comb;
+ 	struct ewma_avg_rssi avg_rssi;
+ 	s8 rssi_beacon;
+ 	s8 chain_signal[IEEE80211_MAX_CHAINS];
 --- a/drivers/net/wireless/ath/ath11k/dp_rx.c
 +++ b/drivers/net/wireless/ath/ath11k/dp_rx.c
 @@ -1655,6 +1655,112 @@
