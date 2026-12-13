@@ -1,0 +1,63 @@
+From: WorkBuddy <workbuddy@localhost>
+Subject: [PATCH] wifi: ath11k: adapt AQL TXQ scheduler to LiBwrt ring API
+
+The AQL series targets ath-next, where get_ring_selector() takes u8 ac and
+hw_params.hal_params->num_tx_rings exists. The LiBwrt 25.12-nss backports
+tree keeps the older API: get_ring_selector(struct sk_buff *) and
+hw_params.max_tx_ring (DP_TCL_NUM_RING_MAX + 1, last entry reserved for
+the TCL command ring). Adapt the single scheduler call site instead of
+backporting the full upstream ring refactor. IPQ8074's get_ring_selector
+ignores its argument and returns smp_processor_id(), so using it directly
+is behaviour-equivalent to dp_tx.c in this tree.
+
+Also restore aql->charged accounting to inside the dequeue loop, before
+the TX call, as in upstream patch 9812; the regenerated 9927 hunk had
+left it after the loop where skb may be stale or uninitialised.
+
+Tested-on: IPQ8074 hw2.0 AHB (AX3600)
+---
+ drivers/net/wireless/ath/ath11k/mac.c | 15 ++++++++-------
+ 1 file changed, 8 insertions(+), 7 deletions(-)
+
+--- a/drivers/net/wireless/ath/ath11k/mac.c
++++ b/drivers/net/wireless/ath/ath11k/mac.c
+@@ -10585,12 +10585,14 @@
+ 	lockdep_assert_held(&ar->txq_lock[txq->ac]);
+ 
+ 	if (txq->sta)
+ 		aql = &ath11k_sta_to_arsta(txq->sta)->aql[txq->ac];
+ 
+-	ring_selector = ar->ab->hw_params.hw_ops->get_ring_selector(txq->ac);
+-	ring_id = ring_selector % ar->ab->hw_params.hal_params->num_tx_rings;
++	/* LiBwrt keeps the pre-refactor ring API: IPQ8074 selects by CPU id.
++	 * max_tx_ring includes one reserved command ring. */
++	ring_selector = smp_processor_id();
++	ring_id = ring_selector % (ar->ab->hw_params.max_tx_ring - 1);
+ 	tx_ring = &ar->ab->dp.tx_ring[ring_id];
+ 	tcl_ring = &ar->ab->hal.srng_list[tx_ring->tcl_data_ring.ring_id];
+ 
+ 	/* ieee80211_tx_dequeue() applies the airtime queue limit, so a
+ 	 * selection ends where that limit binds or the queue empties. A full
+@@ -10616,18 +10618,18 @@
+ 		if (!skb) {
+ 			spin_unlock_bh(&tx_ring->wake_tx_lock);
+ 			break;
+ 		}
+ 
+-		ath11k_mac_op_tx(hw, &control, skb);
+-
+-		spin_unlock_bh(&tx_ring->wake_tx_lock);
+-	}
+ 		if (aql)
+ 			WRITE_ONCE(aql->charged, aql->charged +
+ 				   ieee80211_info_get_tx_time_est(IEEE80211_SKB_CB(skb)));
+ 
++		ath11k_mac_op_tx(hw, &control, skb);
++
++		spin_unlock_bh(&tx_ring->wake_tx_lock);
++	}
+ 
+ 	return 0;
+ }
+ 
+ static void ath11k_mac_schedule_txq(struct ath11k *ar, u8 ac)
