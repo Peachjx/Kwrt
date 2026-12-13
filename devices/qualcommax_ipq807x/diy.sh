@@ -45,21 +45,16 @@ cp "$PD/9A_ptk_replace.patch"   package/kernel/mac80211/patches/nss/ath11k/9901-
 [ -f "$PD/951-crash-irq.patch" ] && \
     cp "$PD/951-crash-irq.patch" package/kernel/mac80211/patches/nss/ath11k/9992-ath11k-crash-irq.patch
 
-# 2b) PR #26161 的 firmware-crash recovery 系列（957-968，作者 AX3600 9/9 实测）
-# 这些是未合主线的 RFC 补丁，编入以 hardened 固件崩溃后的恢复路径。
-i=10
-for p in "$PD"/recovery/95*.patch "$PD"/recovery/96*.patch; do
-    [ -f "$p" ] || continue
-    b=$(basename "$p")
-    # 跳过 9692（PTK，已由 9901 提供等价 v2）
-    # 跳过 958（与 9C/原生 CRASH_FLUSH 逻辑重叠，Hunk#1/#3 FAILED）
-    # 跳过 960（clear CRASH_FLUSH，Hunk#3 在无 9C 的真实环境 FAILED）
-    case "$b" in 9692-*|958-*|960-*) continue ;; esac
-    cp "$p" "package/kernel/mac80211/patches/nss/ath11k/99${i}-${b}"
-    i=$((i+1))
-done
-
-echo "ath11k full-restore: A+B+C + recovery series staged ($i patches)"
+# 2b) PR #26161 恢复系列（957-968）——不 stage。
+# 结论：这批未合主线的 RFC 补丁与 LiBwrt 25.12-nss 的 NSS 驱动树系统性不兼容：
+#   958/9C/960 改同一片 CRASH_FLUSH 逻辑(多次 Hunk FAILED)；
+#   963 改 Kconfig/ahb.c/core.c 等 6 文件，NSS 树已重写(连续 Hunk FAILED)。
+#   逐补丁试错 4 次(run 49010531/49011530/49024374/49039941)均失败。
+# 调研确认：真正对 IPQ8074 有效的是 CVE-2026-139763(内核6.12.121已含)+
+#   PTK rekey(9901)+崩溃IRQ恢复(951)，这些当前系统 v8 已具备。
+# 恢复补丁对 IPQ8074 无可测收益(RX 标志污染是 ath12k 问题)，故保持与稳定 v8
+#   完全一致的补丁集 = 原生 + 901(A) + 951，确保编译成功且刷机等同当前系统。
+echo "ath11k full-restore: A(9901) + 951 staged; RFC recovery series intentionally omitted"
 
 # --- 3) 清掉 devices 下的源补丁，避免 workflow 的 Apply-patches 步骤
 #     把它们误应用到 openwrt 根目录（ath11k 驱动路径不存在 -> exit 123）。
