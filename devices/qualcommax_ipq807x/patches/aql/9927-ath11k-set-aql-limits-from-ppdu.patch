@@ -35,13 +35,12 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  drivers/net/wireless/ath/ath11k/dp_rx.c | 125 ++++++++++++++++++++++++
  drivers/net/wireless/ath/ath11k/mac.c   |  10 ++
  3 files changed, 168 insertions(+)
-
 --- a/drivers/net/wireless/ath/ath11k/core.h
 +++ b/drivers/net/wireless/ath/ath11k/core.h
-@@ -542,6 +542,38 @@ struct ath11k_per_ppdu_tx_stats {
- DECLARE_EWMA(avg_rssi, 10, 8)
- /* a bitrate in 100 kbit/s, over about the last 16 PPDUs */
- DECLARE_EWMA(txrate, 4, 16)
+@@ -542,6 +542,38 @@
+ enum ath11k_amsdu_subfrm_num {
+ 	ATH11K_AMSDU_SUBFRM_NUM_1,
+ 	ATH11K_AMSDU_SUBFRM_NUM_2,
 +/* over about the last 8 samples */
 +DECLARE_EWMA(aql, 4, 8)
 +
@@ -74,20 +73,20 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 +	u32 high_us;
 +	unsigned long set_jiffies;
 +};
- 
- struct ath11k_per_peer_cfr_capture {
- 	enum ath11k_cfr_capture_method cfr_method;
-@@ -568,6 +600,7 @@ struct ath11k_sta {
- 	struct rate_info last_txrate;
- 	struct ewma_txrate txrate_avg;
- 	u8 txrate_low;
+ 	ATH11K_AMSDU_SUBFRM_NUM_3,
+ 	ATH11K_AMSDU_SUBFRM_NUM_4,
+ 	ATH11K_AMSDU_SUBFRM_NUM_MORE,
+@@ -568,6 +600,7 @@
+ 	u64 vht[ATH11K_COUNTER_TYPE_MAX][ATH11K_VHT_MCS_NUM];
+ 	u64 he[ATH11K_COUNTER_TYPE_MAX][ATH11K_HE_MCS_NUM];
+ 	u64 bw[ATH11K_COUNTER_TYPE_MAX][ATH11K_BW_NUM];
 +	struct ath11k_sta_aql aql[IEEE80211_NUM_ACS];
- 	u64 rx_duration;
- 	u64 tx_duration;
- 	u32 tx_retries;
+ 	u64 nss[ATH11K_COUNTER_TYPE_MAX][ATH11K_NSS_NUM];
+ 	u64 gi[ATH11K_COUNTER_TYPE_MAX][ATH11K_GI_NUM];
+ 	u64 transmit_type[ATH11K_COUNTER_TYPE_MAX][HAL_RX_RECEPTION_TYPE_MAX];
 --- a/drivers/net/wireless/ath/ath11k/dp_rx.c
 +++ b/drivers/net/wireless/ath/ath11k/dp_rx.c
-@@ -1377,6 +1377,112 @@ int ath11k_dp_htt_tlv_iter(struct ath11k
+@@ -1655,6 +1655,112 @@
  	return 0;
  }
  
@@ -200,7 +199,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  static void
  ath11k_update_per_peer_tx_stats(struct ath11k *ar,
  				struct htt_ppdu_stats *ppdu_stats, u8 user)
-@@ -1397,6 +1503,9 @@ ath11k_update_per_peer_tx_stats(struct a
+@@ -1675,6 +1781,9 @@
  	u8 tid = HTT_PPDU_STATS_NON_QOS_TID;
  	u8 airtime_tid;
  	bool is_ampdu = false;
@@ -210,9 +209,9 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  	if (!(usr_stats->tlv_flags & BIT(HTT_PPDU_STATS_TAG_USR_RATE)))
  		return;
-@@ -1529,6 +1638,18 @@ ath11k_update_per_peer_tx_stats(struct a
- 	if (tx_duration)
- 		ieee80211_sta_register_airtime(sta, airtime_tid, tx_duration, 0);
+@@ -1807,6 +1916,18 @@
+ 	if (airtime_tid >= IEEE80211_NUM_TIDS)
+ 		airtime_tid = 0;
  
 +	/*
 +	 * The frames of every user of an MU PPDU are on the air for all of
@@ -226,23 +225,23 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 +					     &aql_high);
 +	}
 +
- 	ath11k_mac_sta_report_txrate(arsta);
+ 	if (tx_duration)
+ 		ieee80211_sta_register_airtime(sta, airtime_tid, tx_duration, 0);
  
- 	/* PPDU stats reported for mgmt packet doesn't have valid tx bytes.
-@@ -1548,6 +1669,10 @@ ath11k_update_per_peer_tx_stats(struct a
- 			ath11k_debugfs_sta_add_tx_stats(arsta, peer_stats, rate_idx);
+@@ -1838,6 +1959,10 @@
  	}
  
+ 	usr_stats->rate_stats_updated = true;
++
 +	/* mac80211 frees the station once the peer has dropped it */
 +	if (aql_set)
 +		ieee80211_sta_set_aql_limits(sta, aql_ac, aql_high / 2, aql_high);
-+
+ 
  	spin_unlock_bh(&ab->base_lock);
  	rcu_read_unlock();
- }
 --- a/drivers/net/wireless/ath/ath11k/mac.c
 +++ b/drivers/net/wireless/ath/ath11k/mac.c
-@@ -10246,6 +10246,7 @@ static int ath11k_mac_tx_push_txq(struct
+@@ -10574,12 +10574,18 @@
  		.sta = txq->sta,
  	};
  	struct ieee80211_hw *hw = ar->hw;
@@ -250,26 +249,25 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	struct dp_tx_ring *tx_ring;
  	struct hal_srng *tcl_ring;
  	struct sk_buff *skb;
-@@ -10254,6 +10255,11 @@ static int ath11k_mac_tx_push_txq(struct
- 	int ret;
+ 	u32 ring_selector;
+ 	int num_free;
  	u8 ring_id;
- 
++
 +	lockdep_assert_held(&ar->txq_lock[txq->ac]);
 +
 +	if (txq->sta)
 +		aql = &ath11k_sta_to_arsta(txq->sta)->aql[txq->ac];
-+
+ 
  	ring_selector = ar->ab->hw_params.hw_ops->get_ring_selector(txq->ac);
  	ring_id = ring_selector % ar->ab->hw_params.hal_params->num_tx_rings;
- 	tx_ring = &ar->ab->dp.tx_ring[ring_id];
-@@ -10289,6 +10295,10 @@ static int ath11k_mac_tx_push_txq(struct
- 			break;
- 		}
+@@ -10616,6 +10622,10 @@
  
+ 		spin_unlock_bh(&tx_ring->wake_tx_lock);
+ 	}
 +		if (aql)
 +			WRITE_ONCE(aql->charged, aql->charged +
 +				   ieee80211_info_get_tx_time_est(IEEE80211_SKB_CB(skb)));
 +
- 		ret = ath11k_mac_tx(hw, &control, skb);
  
- 		spin_unlock_bh(&tx_ring->wake_tx_lock);
+ 	return 0;
+ }
