@@ -1,0 +1,26 @@
+#!/bin/sh
+# 加速 5G WiFi 启动 / 规避 DFS CAC 等待
+# - 5G 固定在非 DFS 信道（36），避免 auto 选到 DFS 信道触发 60s CAC
+# - acs_exclude_dfs=1：即便 channel=auto 也跳过 DFS 信道
+# - country 保持与现状一致（AU），不改动以免 regulatory 报错
+# 仅在首次启动/升级后执行一次，由 uci-defaults 机制运行后自删。
+[ -f /etc/config/wireless ] || exit 0
+
+has_5g=0
+for dev in $(uci show wireless 2>/dev/null | sed -n 's/^wireless\.\([^.=]*\)\.band=.*/\1/p'); do
+    band=$(uci -q get wireless.$dev.band)
+    [ "$band" = "5g" ] || continue
+    has_5g=1
+    ch=$(uci -q get wireless.$dev.channel)
+    # 仅在 channel 为空/auto/DFS 信道时改为 36；已是常见非 DFS 信道则不动
+    case "$ch" in
+        36|40|44|48|149|153|157|161|165) : ;;
+        *) uci set wireless.$dev.channel='36' ;;
+    esac
+    uci set wireless.$dev.acs_exclude_dfs='1'
+    logger -t wifi-faststart "5G radio $dev: channel=$(uci -q get wireless.$dev.channel), acs_exclude_dfs=1"
+done
+
+[ "$has_5g" = "1" ] && uci commit wireless 2>/dev/null
+
+exit 0

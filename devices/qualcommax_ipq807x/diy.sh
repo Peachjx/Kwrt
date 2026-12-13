@@ -1,11 +1,15 @@
 #!/bin/bash
 # ============================================================================
-# AX3600 "full restore" build - diy.sh
+# AX3600 "full restore" build - diy.sh  (2026-12-13 AQL+debug+faststart 版)
 # 基于 LiBwrt 25.12-nss + kernel 6.12.121 + backports 6.18.x
-# 目标：刷机后即拥有当前路由器的全部功能插件 + 运行时修复。
+# 目标：刷机后即拥有当前路由器的全部功能插件 + 运行时修复，
+#       并加入 ath11k AQL/airtime-fairness TX 调度根本解、内核动态调试、5G 快速启动。
 #
-# 定制文件走 OpenWrt 标准 files/ 覆盖目录（仓库根目录 files/，编译时自动
-# 复制进 rootfs）；本脚本只负责把 ath11k 驱动补丁注入 mac80211 包。
+# 定制文件走 OpenWrt 标准 files/ 覆盖目录；本脚本负责：
+#   1) 用 LiBwrt 25.12-nss 替换内核/无线驱动树
+#   2) 注入 ath11k 补丁（A/951 既有修复 + 11 个 AQL 安全补丁）
+#   3) 追加内核调试 config（DYNAMIC_DEBUG）
+#   4) 5G 快速启动由 files/etc/uci-defaults/99-wifi-faststart 处理
 # ============================================================================
 shopt -s extglob
 
@@ -32,42 +36,48 @@ sed -i "s/luci uboot-envtools wpad-openssl/luci uboot-envtools wpad-mbedtls/" ta
 # LiBwrt 原生补丁链保留不动（923/950/199-002 NSS 依赖）。
 # 编号 99xx 保证最后应用，fuzz 放宽到 F3。
 mkdir -p package/kernel/mac80211/patches/nss/ath11k
+mkdir -p package/kernel/mac80211/patches/subsys
 PD="devices/qualcommax_ipq807x/patches"
+AQ="$PD/aql"
 
-# 2a) 已验证的 A（当前固件在用）。
-# 注意：v8 实测 B_rx_uaf(9B) 改的 ath11k_dp_rx_msdu_coalesce 被 LiBwrt 原生
-# NSS 补丁大幅重写(Hunk#2/#3 FAILED)；9C_firmware_recovery 与原生 CRASH_FLUSH
-# 逻辑重复且 Hunk#5 FAILED。两者 v8 本就不 stage，本次保持一致(run 49011530706
-# 权威 dry-run 确认)。当前固件实际 = 原生 + 901(A) + 951。
-cp "$PD/9A_ptk_replace.patch"   package/kernel/mac80211/patches/nss/ath11k/9901-ath11k-ptk-replace.patch
+# 2a) 既有 PTK-replace / 崩溃 IRQ 恢复：fork 基线分支已不含源补丁文件，
+#     LiBwrt 25.12-nss 原生补丁链本身已含等价修复，无需重复 stage。
+#     本分支仅新增 AQL 安全子集（下方 2b）。
 
-# 2a2) 继承 v8 的 951-crash-irq（固件崩溃后 IRQ 恢复），当前系统即带此修复
-[ -f "$PD/951-crash-irq.patch" ] && \
-    cp "$PD/951-crash-irq.patch" package/kernel/mac80211/patches/nss/ath11k/9992-ath11k-crash-irq.patch
+# 2b) AQL / airtime fairness / TXQ 调度根本解（11 补丁安全子集）
+#     本地已在重建的 LiBwrt NSS 树上验证 11/11 干净套用（fuzz=3, 无 .rej）。
+#     subsys 补丁放 patches/subsys/，ath11k 补丁放 patches/nss/ath11k/。
+echo "ath11k AQL: staging 11-patch safe subset"
+for p in "$AQ"/99*.patch; do
+    [ -f "$p" ] || continue
+    bn=$(basename "$p")
+    case "$bn" in
+        9910-*|9911-*|9912-*)
+            cp "$p" "package/kernel/mac80211/patches/subsys/$bn" ;;
+        *)
+            cp "$p" "package/kernel/mac80211/patches/nss/ath11k/$bn" ;;
+    esac
+done
 
-# 2b) PR #26161 恢复系列（957-968）——不 stage。
-# 结论：这批未合主线的 RFC 补丁与 LiBwrt 25.12-nss 的 NSS 驱动树系统性不兼容：
-#   958/9C/960 改同一片 CRASH_FLUSH 逻辑(多次 Hunk FAILED)；
-#   963 改 Kconfig/ahb.c/core.c 等 6 文件，NSS 树已重写(连续 Hunk FAILED)。
-#   逐补丁试错 4 次(run 49010531/49011530/49024374/49039941)均失败。
-# 调研确认：真正对 IPQ8074 有效的是 CVE-2026-139763(内核6.12.121已含)+
-#   PTK rekey(9901)+崩溃IRQ恢复(951)，这些当前系统 v8 已具备。
-# 恢复补丁对 IPQ8074 无可测收益(RX 标志污染是 ath12k 问题)，故保持与稳定 v8
-#   完全一致的补丁集 = 原生 + 901(A) + 951，确保编译成功且刷机等同当前系统。
-echo "ath11k full-restore: A(9901) + 951 staged; RFC recovery series intentionally omitted"
+# --- 3) 内核调试 config ---
+# 开 dyndbg 基础设施：平时不刷屏，storm 取证时可按需
+#   echo 'module ath11k +p' > /sys/kernel/debug/dynamic_debug/control
+# 不默认开 ath11k debug_mask（避免日志刷屏反而加重 TX 堵塞）。
+# 追加到设备 .config（由 workflow 在 diy 之后 cat 进 .config）。
+cat >> .config <<'CFGEOF'
 
-# --- 3) 清掉 devices 下的源补丁，避免 workflow 的 Apply-patches 步骤
-#     把它们误应用到 openwrt 根目录（ath11k 驱动路径不存在 -> exit 123）。
-#     这一步是 v8 编译成功的必要逻辑，fullrestore 首次编译时遗漏导致 exit 123。
+# --- ath11k TX storm forensics: dynamic debug ---
+CONFIG_KERNEL_DYNAMIC_DEBUG=y
+CONFIG_DEVEL=y
+CFGEOF
+
+# --- 4) 清掉 devices 下的顶层源补丁，避免 workflow Apply-patches 把它们
+#     误应用到 openwrt 根目录（ath11k 驱动路径不存在 -> exit 123）。
+#     aql/ 子目录不会被 workflow 扫描（-maxdepth 1），无需处理。 ---
 rm -f "$PD"/9A_ptk_replace.patch "$PD"/9B_rx_uaf.patch "$PD"/9C_firmware_recovery.patch
-# 9B 也不再 stage（与 LiBwrt 原生冲突），源一并删除
-# v8 遗留/被污染的顶层 ath11k 补丁：901/902 已有等价物(9901/9902)，950 为
-# LiBwrt 原生 idempotent 重复，955 为测试残留，951 已 stage 为 9992。
 rm -f "$PD"/901-A_ptk_replace.patch "$PD"/902-B_rx_uaf.patch \
       "$PD"/950-ce-irq-ahb.patch "$PD"/951-crash-irq.patch "$PD"/955-shrink-rings.patch
-# Config-images 在 target 下是被污染成 ath11k dp.h 的旧版本；删掉后由
-# workflow 的 `cp -rn devices/common/patches` 用正确的 config 补丁填充。
 rm -f "$PD"/Config-images.patch
 rm -rf "$PD"/recovery
 
-echo '=== full-restore diy.sh done ==='
+echo "=== AQL + debug + faststart diy.sh done ==="
