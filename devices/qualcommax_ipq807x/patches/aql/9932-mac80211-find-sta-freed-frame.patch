@@ -1,0 +1,47 @@
+From a1b2c3d4e5f60718293a4b5c6d7e8f9012345678 Mon Sep 17 00:00:00 2001
+From: Julius Bairaktaris <julius@bairaktaris.de>
+Subject: [PATCH wireless-next] wifi: mac80211: find the station of a freed 802.3 frame for AQL
+
+mac80211 charges a frame's pending airtime to the station found from the
+802.11 header. An encap offloaded frame starts with its 802.3 header instead,
+so the lookup finds no station, the station keeps the charge, and once its
+leaked airtime exceeds its limit ieee80211_txq_airtime_check() stops
+scheduling it until it reassociates.
+
+Look up an encap offloaded frame's station with ieee80211_lookup_ra_sta(),
+as ieee80211_subif_start_xmit_8023() did on transmit.
+
+Note: this LiBwrt tree already has ieee80211_lookup_ra_sta() non-static and
+declared in ieee80211_i.h, so only the status.c hunk is needed here.
+---
+diff --git a/net/mac80211/status.c b/net/mac80211/status.c
+index 5d1807ab46ef..cde6f0cfa0ed 100644
+--- a/net/mac80211/status.c
++++ b/net/mac80211/status.c
+@@ -769,11 +769,24 @@ static void ieee80211_report_used_skb(struct ieee80211_local *local,
+ 		acked = false;
+ 
+ 	if (tx_time_est) {
+-		struct sta_info *sta;
++		struct ieee80211_sub_if_data *sdata;
++		struct sta_info *sta = NULL;
+ 
+ 		rcu_read_lock();
+ 
+-		sta = sta_info_get_by_addrs(local, hdr->addr1, hdr->addr2);
++		/* An encap offloaded frame still starts with its 802.3
++		 * header; find its station as the transmit path did.
++		 */
++		if (!(info->flags & IEEE80211_TX_CTL_HW_80211_ENCAP)) {
++			sta = sta_info_get_by_addrs(local, hdr->addr1,
++						    hdr->addr2);
++		} else {
++			sdata = ieee80211_sdata_from_skb(local, skb);
++			if (!sdata ||
++			    ieee80211_lookup_ra_sta(sdata, skb, &sta, false) ||
++			    IS_ERR(sta))
++				sta = NULL;
++		}
+ 		ieee80211_sta_update_pending_airtime(local, sta,
+ 						     skb_get_queue_mapping(skb),
+ 						     tx_time_est,

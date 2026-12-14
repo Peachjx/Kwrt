@@ -1,0 +1,93 @@
+From 6662c24cd5b50106d1a6acbd490bc3a537fea46f Mon Sep 17 00:00:00 2001
+From: Julius Bairaktaris <julius@bairaktaris.de>
+Subject: [PATCH ath-next v7 01/10] wifi: ath11k: free tx skbs through ieee80211_free_txskb()
+
+When firmware crashes the frames it held are dropped with dev_kfree_skb_any(),
+so mac80211 never learns their tx status and keeps the airtime charge against
+the station forever. Once the leaked charge exceeds the AQL limit the
+station's TXQ is stopped until reassociation. Drain the per-ring tx idr during
+crash recovery and give every held skb back through mac80211 so the charge is
+released and the station's TXQ can be scheduled again.
+
+Note: the free_txbuf() part of the original patch (dev_kfree_skb_any ->
+ieee80211_free_txskb) is already present in this LiBwrt tree behind the
+stats_disable check, so only the crash-recovery drain is added here.
+Adapted to LiBwrt 6.12.121: use hw_params.max_tx_ring - 1 for the number of
+data rings (one ring is reserved for commands) instead of the newer
+hw_params.hal_params->num_tx_rings.
+---
+ drivers/net/wireless/ath/ath11k/core.c  |  1 +
+ drivers/net/wireless/ath/ath11k/dp_tx.c | 40 +++++++++++++++++++++++++++
+ drivers/net/wireless/ath/ath11k/dp_tx.h |  1 +
+ 3 files changed, 46 insertions(+)
+
+--- a/drivers/net/wireless/ath/ath11k/core.c
++++ b/drivers/net/wireless/ath/ath11k/core.c
+@@ -2429,6 +2429,7 @@ static int ath11k_core_reconfigure_on_crash(struct ath11k_base *ab)
+ 	ath11k_dp_pdev_reo_cleanup(ab);
+ 	mutex_unlock(&ab->core_lock);
+ 
++	ath11k_dp_tx_free_pending(ab);
+ 	ath11k_dp_free(ab);
+ 	ath11k_hal_srng_clear(ab);
+ 
+--- a/drivers/net/wireless/ath/ath11k/dp_tx.c
++++ b/drivers/net/wireless/ath/ath11k/dp_tx.c
+@@ -398,6 +398,48 @@ static void ath11k_dp_tx_free_txbuf(struct ath11k_base *ab, u8 mac_id,
+ 	if (atomic_dec_and_test(&ar->dp.num_tx_pending))
+ 		wake_up(&ar->dp.tx_empty_waitq);
+ }
++
++/**
++ * ath11k_dp_tx_free_pending() - return the frames a crashed firmware holds
++ * @ab: device being recovered
++ *
++ * The radios outlive the firmware restart, and mac80211 keeps the tx status
++ * and the airtime charge of each frame until the driver returns it. Drain
++ * the per-ring tx idr and give every skb back through mac80211 so the charge
++ * is released and the station's TXQ can be scheduled again.
++ */
++void ath11k_dp_tx_free_pending(struct ath11k_base *ab)
++{
++	struct ath11k_skb_cb *skb_cb;
++	struct sk_buff_head pending;
++	struct dp_tx_ring *tx_ring;
++	struct sk_buff *msdu;
++	int i, msdu_id, num_data_rings;
++
++	__skb_queue_head_init(&pending);
++	num_data_rings = ab->hw_params.max_tx_ring - 1;
++
++	for (i = 0; i < num_data_rings; i++) {
++		tx_ring = &ab->dp.tx_ring[i];
++
++		spin_lock_bh(&tx_ring->tx_idr_lock);
++		idr_for_each_entry(&tx_ring->txbuf_idr, msdu, msdu_id) {
++			idr_remove(&tx_ring->txbuf_idr, msdu_id);
++			__skb_queue_tail(&pending, msdu);
++		}
++		spin_unlock_bh(&tx_ring->tx_idr_lock);
++	}
++
++	while ((msdu = __skb_dequeue(&pending))) {
++		skb_cb = ATH11K_SKB_CB(msdu);
++		dma_unmap_single(ab->dev, skb_cb->paddr, msdu->len,
++				 DMA_TO_DEVICE);
++		if (skb_cb->ar)
++			ieee80211_free_txskb(skb_cb->ar->hw, msdu);
++		else
++			dev_kfree_skb_any(msdu);
++	}
++}
+ 
+ static void
+ ath11k_dp_tx_htt_tx_complete_buf(struct ath11k_base *ab,
+--- a/drivers/net/wireless/ath/ath11k/dp_tx.h
++++ b/drivers/net/wireless/ath/ath11k/dp_tx.h
+@@ -220,5 +220,6 @@ int ath11k_dp_tx(struct ath11k *ar, struct ath11k_vif *arvif,
+ 		 struct ath11k_sta *arsta, struct sk_buff *skb);
+ void ath11k_dp_tx_completion_handler(struct ath11k_base *ab, int ring_id);
++void ath11k_dp_tx_free_pending(struct ath11k_base *ab);
+ int ath11k_dp_tx_send_reo_cmd(struct ath11k_base *ab, struct dp_rx_tid *rx_tid,
+ 			      enum hal_reo_cmd_type type,
+ 			      struct ath11k_hal_reo_cmd *cmd,

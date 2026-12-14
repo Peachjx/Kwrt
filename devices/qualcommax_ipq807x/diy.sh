@@ -52,7 +52,7 @@ for p in "$AQ"/99*.patch; do
     [ -f "$p" ] || continue
     bn=$(basename "$p")
     case "$bn" in
-        9910-*|9911-*|9912-*)
+        9910-*|9911-*|9912-*|9932-*)
             cp "$p" "package/kernel/mac80211/patches/subsys/$bn" ;;
         *)
             cp "$p" "package/kernel/mac80211/patches/nss/ath11k/$bn" ;;
