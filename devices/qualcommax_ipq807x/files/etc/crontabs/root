@@ -1,0 +1,24 @@
+00 6 * * * sleep 5 && touch /etc/banner && reboot
+* * * * * /usr/libexec/campus-auth/monitor.sh
+* * * * * /usr/libexec/campus-auth/multidial.sh tick
+* * * * * /usr/bin/mem_guard.sh check
+* * * * * /usr/bin/mem_trace.sh tick
+30 4 * * * /usr/bin/mem_guard.sh l2 # ua3f-recycle
+* * * * * /usr/bin/ensure_default_route.sh # keep default on vdial
+*/5 * * * * /usr/bin/gomem_monitor.sh
+* * * * * /etc/init.d/web_isolate start >/dev/null 2>&1
+* * * * * /usr/libexec/campus-auth/fallback_egress.sh --apply >/dev/null 2>&1 # dyn-fallback
+5 * * * * /usr/bin/https_time_sync.sh >/dev/null 2>&1 # https-time
+* * * * * /etc/init.d/cpu_affinity_services start >/dev/null 2>&1 # svc-cpu-aff
+*/2 * * * * /usr/bin/wifi_stability_watch.sh >/dev/null 2>&1
+0 4 * * 0 /usr/bin/game_domains_update.sh >> /tmp/game_domains_update.log 2>&1
+*/10 * * * * /usr/bin/dnsquery_rotate.sh
+* * * * * /usr/bin/wifi_hs_watchdog.sh >/dev/null 2>&1
+* * * * * /usr/bin/ath11k_probe.sh >/dev/null 2>&1 # ath11k-lockup-probe
+* * * * * /usr/bin/router_probe.sh >/dev/null 2>&1 # router-probe-3day
+* * * * * /usr/libexec/campus-auth/dpi_bypass.sh apply >/dev/null 2>&1 # ua3f-port-passthru-guard
+*/2 * * * * /usr/bin/aql_obs.sh >/dev/null 2>&1 # aql6h-obs
+*/5 * * * * /usr/bin/aqlcap_launch.sh >/dev/null 2>&1 # aqlcap
+* * * * * /usr/bin/campus_api_guard.sh >/dev/null 2>&1 # campus-api-guard
+* * * * * /usr/bin/postflash_svc_guard.sh >/dev/null 2>&1 # postflash-svc
+15 5 * * * sync; echo 3 > /proc/sys/vm/drop_caches; echo 1 > /proc/sys/vm/compact_memory # anti-frag-for-ath11k
