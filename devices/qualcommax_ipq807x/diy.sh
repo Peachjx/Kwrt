@@ -47,7 +47,7 @@ AQ="$PD/aql"
 # 2b) AQL / airtime fairness / TXQ 调度根本解（11 补丁安全子集）
 #     本地已在重建的 LiBwrt NSS 树上验证 11/11 干净套用（fuzz=3, 无 .rej）。
 #     subsys 补丁放 patches/subsys/，ath11k 补丁放 patches/nss/ath11k/。
-echo "ath11k AQL + flush_sta: staging safe subset (incl 9933 flush_sta)"
+echo "ath11k AQL: staging safe subset (flush_sta already in LiBwrt 25.12-nss base)"
 for p in "$AQ"/99*.patch; do
     [ -f "$p" ] || continue
     bn=$(basename "$p")
