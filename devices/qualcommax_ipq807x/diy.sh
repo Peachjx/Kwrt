@@ -80,4 +80,8 @@ rm -f "$PD"/901-A_ptk_replace.patch "$PD"/902-B_rx_uaf.patch \
 rm -f "$PD"/Config-images.patch
 rm -rf "$PD"/recovery
 
+# --- 5) files/ override already carries argon theme + wallpaper + bandix ---
+#     devices/qualcommax_ipq807x/files/ contains: www/luci-static/argon (wallpaper),
+#     bandix binary/LuCI/rpcd/ACL/menu, etc/config/argon+bandix, and
+#     etc/uci-defaults/99-restore-theme-bandix (firstboot theme+bandix activation).
 echo "=== AQL + debug + faststart diy.sh done ==="
