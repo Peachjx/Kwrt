@@ -106,6 +106,24 @@ done
 echo "--- [9] dmesg tail (crash signatures) ---"
 dmesg 2>/dev/null | tail -80
 
+echo "--- [9b] PEER-ACCOUNTING FORENSICS (peer-table-exhaustion signatures) ---"
+echo "### [9b-1] hostapd/driver signatures from syslog ring (Could not add STA / insufficient peer / peer delete)"
+logread 2>/dev/null | grep -iE 'Could not add STA|insufficient peer|peer delete|failed to create peer' | tail -80
+echo "### [9b-2] signature counts (nonzero => peer path implicated)"
+echo "CouldNotAddSTA=$(logread 2>/dev/null | grep -ic 'Could not add STA') insufficientPeer=$(logread 2>/dev/null | grep -ic 'insufficient peer') peerDeleteResp=$(logread 2>/dev/null | grep -icE 'peer delete resp|peer delete response') peerCreateFail=$(logread 2>/dev/null | grep -ic 'failed to create peer')"
+echo "### [9b-3] firmware peer counters (debugfs node; not exported by this kernel unless patched)"
+for d in /sys/kernel/debug/ath11k/*; do
+  if [ -r "$d/num_peers" ]; then
+    echo "$d/num_peers=$(cat "$d/num_peers" 2>/dev/null) max_num_peers=$(cat "$d/max_num_peers" 2>/dev/null)"
+  else
+    echo "$d/num_peers=(node not exported by this kernel)"
+  fi
+done
+echo "### [9b-4] live mac80211 station counts per AP (context only; not firmware peer table)"
+for d in /sys/kernel/debug/ieee80211/phy*/netdev:*/stations; do
+  [ -d "$d" ] && echo "$d = $(ls "$d" 2>/dev/null | wc -l)"
+done
+
 echo "--- [10] conntrack / ring ---"
 cat /proc/sys/net/netfilter/nf_conntrack_count 2>/dev/null
 echo "=== END DUMP ==="
