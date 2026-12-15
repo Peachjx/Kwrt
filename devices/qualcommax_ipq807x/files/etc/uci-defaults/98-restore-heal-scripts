@@ -1,0 +1,51 @@
+#!/bin/sh
+# Restore executable bits + crontab + self-heal daemons after sysupgrade.
+# Root cause of repeated post-flash breakage: files/ override preserves file
+# content but NOT the +x bit, and crontab is not always carried over. This
+# hook re-applies both on first boot. Runs once (uci-defaults auto-removes).
+LOG=/tmp/heal-restore.log
+log(){ echo "$(date '+%F %T') $*" >> "$LOG"; }
+
+log "=== heal-scripts restore begin ==="
+
+# 1) executable bits for every self-heal script shipped under files/
+for f in \
+  /usr/bin/ath11k_wifi_reset.sh \
+  /usr/bin/ath11k_confirmed_dump.sh \
+  /usr/bin/ath11k_probe.sh \
+  /usr/bin/aql_storm_capture.sh \
+  /usr/bin/aql_obs.sh \
+  /usr/bin/aqlcap_launch.sh \
+  /usr/bin/wifi_hs_watchdog.sh \
+  /usr/bin/router_probe.sh \
+  /usr/bin/mem_guard.sh \
+  /usr/bin/mem_trace.sh \
+  /usr/bin/ensure_default_route.sh \
+  /usr/bin/campus_api_guard.sh \
+  /usr/bin/postflash_svc_guard.sh \
+  /usr/bin/gomem_monitor.sh \
+  /usr/bin/wifi_stability_watch.sh \
+  /usr/bin/https_time_sync.sh \
+  /usr/bin/dnsquery_rotate.sh \
+  /usr/libexec/campus-auth/fallback_egress.sh \
+  /usr/libexec/campus-auth/dpi_bypass.sh \
+  /usr/libexec/campus-auth/monitor.sh \
+  /usr/libexec/campus-auth/multidial.sh; do
+  [ -f "$f" ] && chmod +x "$f" 2>/dev/null
+done
+log "exec bits restored"
+
+# 2) crontab: files/etc/crontabs/root is installed by sysupgrade, but ensure
+#    cron is enabled and running.
+/etc/init.d/cron enable >/dev/null 2>&1
+/etc/init.d/cron restart >/dev/null 2>&1
+log "cron restarted"
+
+# 3) start self-heal daemons that cron depends on (idempotent)
+[ -x /usr/bin/ensure_default_route.sh ] && /usr/bin/ensure_default_route.sh >/dev/null 2>&1
+[ -x /usr/bin/campus_api_guard.sh ] && /usr/bin/campus_api_guard.sh >/dev/null 2>&1
+[ -x /usr/bin/postflash_svc_guard.sh ] && /usr/bin/postflash_svc_guard.sh >/dev/null 2>&1
+log "self-heal daemons kicked"
+
+log "=== heal-scripts restore done ==="
+exit 0
