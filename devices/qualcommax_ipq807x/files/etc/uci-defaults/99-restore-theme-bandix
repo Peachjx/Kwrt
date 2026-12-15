@@ -1,0 +1,38 @@
+#!/bin/sh
+# 首启钩子：激活 argon 主题(含壁纸) + 注册并启动 Bandix
+# 随固件 files/ 打包，每次刷机首启自动执行；幂等，重复执行安全。
+
+# --- 1) 激活 argon 主题 ---
+# 只设置 mediaurlbase，不动 /etc/config/luci 其它内容
+if [ -d /www/luci-static/argon ]; then
+	uci -q set luci.main.mediaurlbase='/luci-static/argon'
+	uci -q commit luci
+fi
+
+# --- 2) argon 用户配置(壁纸/配色)已随 files/etc/config/argon 落地，无需改 ---
+
+# --- 3) 注册 bandix 到 ucitrack（保存配置后自动 reload）---
+while uci -q delete ucitrack.@bandix[0] >/dev/null 2>&1; do :; done
+uci -q add ucitrack bandix
+uci -q set ucitrack.@bandix[-1].init='bandix'
+while uci -q delete ucitrack.@bandix_plus[0] >/dev/null 2>&1; do :; done
+uci -q add ucitrack bandix_plus
+uci -q set ucitrack.@bandix_plus[-1].init='bandix-plus'
+uci -q commit ucitrack
+
+# --- 4) 确保执行位（files/ 覆盖可能丢 +x）---
+chmod +x /usr/bin/bandix /usr/bin/bandix-plus 2>/dev/null
+chmod +x /usr/libexec/rpcd/luci.bandix 2>/dev/null
+chmod +x /etc/init.d/bandix /etc/init.d/bandix-plus 2>/dev/null
+
+# --- 5) 启动服务 + 重启 rpcd 加载 bandix ubus provider ---
+/etc/init.d/rpcd restart >/dev/null 2>&1
+/etc/init.d/bandix enable >/dev/null 2>&1
+/etc/init.d/bandix start >/dev/null 2>&1
+/etc/init.d/bandix-plus enable >/dev/null 2>&1
+/etc/init.d/bandix-plus start >/dev/null 2>&1
+
+# --- 6) 清 LuCI 缓存 ---
+rm -rf /tmp/luci-indexcache /tmp/luci-modulecache/* /tmp/luci-pathcache 2>/dev/null
+
+exit 0
