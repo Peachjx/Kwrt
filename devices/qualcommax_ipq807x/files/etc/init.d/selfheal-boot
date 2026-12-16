@@ -1,0 +1,46 @@
+#!/bin/sh /etc/rc.common
+# selfheal-boot: restore python3 + exec bits + DNS upstream after every boot/flash.
+# Guards the exact regressions seen across sysupgrade:
+#   - python3 binaries missing -> campus-auth-api daemon exits 127 -> status page frozen
+#   - custom scripts lose exec bit -> cron "Permission denied"
+#   - dnsmasq upstream left at dead 127.0.0.1#5353 -> DNS resolves nothing
+START=99
+STOP=10
+USE_PROCD=0
+
+BOOTSTRAP=/etc/py3-bootstrap
+
+restore() {
+    # 1) python3: if missing, reinstall from offline ipk cache (no network needed)
+    if [ ! -x /usr/bin/python3 ] && [ -d "$BOOTSTRAP" ]; then
+        logger -t selfheal-boot "python3 missing, restoring from offline bootstrap"
+        ( cd "$BOOTSTRAP" && opkg install --force-depends *.ipk >/dev/null 2>&1 )
+        [ -x /usr/bin/python3 ] && logger -t selfheal-boot "python3 restored" \
+            || logger -t selfheal-boot "python3 restore FAILED"
+    fi
+
+    # 2) exec bits on all custom heal/monitor scripts
+    chmod +x /usr/bin/*.sh /usr/libexec/campus-auth/*.sh 2>/dev/null
+
+    # 3) DNS upstream: replace dead smartdns 5353 with working campus/public DNS
+    if grep -q "127.0.0.1#5353" /etc/config/dhcp 2>/dev/null; then
+        uci -q delete dhcp.@dnsmasq[0].server
+        uci add_list dhcp.@dnsmasq[0].server="211.80.233.7"
+        uci add_list dhcp.@dnsmasq[0].server="119.29.29.29"
+        uci commit dhcp
+        /etc/init.d/dnsmasq restart >/dev/null 2>&1
+        logger -t selfheal-boot "repaired dead DNS upstream"
+    fi
+
+    # 4) ensure dns_health_guard cron + exec
+    chmod +x /usr/bin/dns_health_guard.sh 2>/dev/null
+    crontab -l 2>/dev/null | grep -q dns_health_guard || \
+        echo "*/5 * * * * /usr/bin/dns_health_guard.sh >/dev/null 2>&1" >> /etc/crontabs/root
+
+    # 5) restart data daemon now that python3 is guaranteed present
+    /etc/init.d/campus-auth-api restart >/dev/null 2>&1
+    /etc/init.d/cron restart >/dev/null 2>&1
+    logger -t selfheal-boot "boot self-heal complete"
+}
+
+start() { restore; }
