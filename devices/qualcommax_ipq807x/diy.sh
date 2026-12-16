@@ -45,6 +45,13 @@ cp "$PD/9A_ptk_replace.patch"   package/kernel/mac80211/patches/nss/ath11k/9901-
 [ -f "$PD/951-crash-irq.patch" ] && \
     cp "$PD/951-crash-irq.patch" package/kernel/mac80211/patches/nss/ath11k/9992-ath11k-crash-irq.patch
 
+# 2a3) 954: kmalloc-backed rx ring buffers (PR#24713 on top of LiBwrt native 951)
+#     Root-fix for SUnreclaim growth -> "failed to init DP: -12" / WiFi soft-lock.
+#     LiBwrt 25.12-nss native chain already applies 951 (frag_cache field);
+#     954 must apply AFTER 951, so number it 9993 to guarantee ordering.
+cp "$PD/954-kmalloc-rx-ring.patch" package/kernel/mac80211/patches/nss/ath11k/9993-ath11k-kmalloc-rx-ring.patch
+echo "954 kmalloc rx ring staged (after native 951)"
+
 # 2b) PR #26161 恢复系列（957-968）——不 stage。
 # 结论：这批未合主线的 RFC 补丁与 LiBwrt 25.12-nss 的 NSS 驱动树系统性不兼容：
 #   958/9C/960 改同一片 CRASH_FLUSH 逻辑(多次 Hunk FAILED)；
@@ -65,6 +72,7 @@ rm -f "$PD"/9A_ptk_replace.patch "$PD"/9B_rx_uaf.patch "$PD"/9C_firmware_recover
 # LiBwrt 原生 idempotent 重复，955 为测试残留，951 已 stage 为 9992。
 rm -f "$PD"/901-A_ptk_replace.patch "$PD"/902-B_rx_uaf.patch \
       "$PD"/950-ce-irq-ahb.patch "$PD"/951-crash-irq.patch "$PD"/955-shrink-rings.patch
+rm -f "$PD"/954-kmalloc-rx-ring.patch
 # Config-images 在 target 下是被污染成 ath11k dp.h 的旧版本；删掉后由
 # workflow 的 `cp -rn devices/common/patches` 用正确的 config 补丁填充。
 rm -f "$PD"/Config-images.patch
