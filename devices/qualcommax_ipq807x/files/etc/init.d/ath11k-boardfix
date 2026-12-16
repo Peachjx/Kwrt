@@ -1,0 +1,11 @@
+#!/bin/sh /etc/rc.common
+START=19
+boot() {
+    local dst=/lib/firmware/ath11k/IPQ8074/hw2.0/board-2.bin
+    local good=/lib/firmware/IPQ8074/board-2.bin
+    if [ -f "$good" ] && ! grep -aq "Xiaomi-AX3600" "$dst" 2>/dev/null; then
+        cp -f "$dst" "${dst}.wrong" 2>/dev/null
+        cp -f "$good" "$dst"
+        logger -t boardfix "restored AX3600 board-2.bin at boot"
+    fi
+}
