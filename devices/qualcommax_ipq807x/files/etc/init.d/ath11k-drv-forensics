@@ -1,0 +1,20 @@
+#!/bin/sh /etc/rc.common
+START=97
+STOP=10
+USE_PROCD=1
+start_service() {
+  procd_open_instance forensics
+  procd_set_param command /usr/bin/ath11k_drv_forensics.sh daemon
+  procd_set_param respawn 3600 5 0
+  procd_close_instance
+
+  procd_open_instance ftrace
+  procd_set_param command /usr/bin/ath11k_ftrace_capture.sh daemon
+  procd_set_param respawn 3600 5 0
+  procd_close_instance
+
+  procd_open_instance eapolpath
+  procd_set_param command /usr/bin/ath11k_eapol_path.sh daemon
+  procd_set_param respawn 3600 5 0
+  procd_close_instance
+}
