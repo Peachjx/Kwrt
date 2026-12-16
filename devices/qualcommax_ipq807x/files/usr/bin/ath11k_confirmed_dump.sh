@@ -9,7 +9,18 @@
 
 DUMP=/overlay/log/ath11k_confirmed_dumps.log
 STATE=/tmp/ath11k_probe_state
+BASE=/sys/kernel/debug/ieee80211
 mkdir -p "$(dirname "$DUMP")" "$STATE"
+
+# v3 2026-12-16: dynamic PHY discovery. Old version hardcoded phy1/phy2 which
+# no longer exist after flashing (real wiphys = phy5 5G / phy6 2.4G, and the
+# number drifts on every watchdog WiFi restart). Discover at dump time.
+PHY_LIST=""
+for _p in "$BASE"/phy*; do
+  [ -d "$_p/ath11k" ] || continue
+  PHY_LIST="$PHY_LIST $(basename "$_p")"
+done
+PHY_LIST=${PHY_LIST# }
 
 TS=$(date '+%F %T')
 UP=$(awk '{print int($1)}' /proc/uptime 2>/dev/null || echo 0)
@@ -71,19 +82,28 @@ for d in /proc/[0-9]*; do
 done 2>/dev/null | sort -rn | head -20
 
 echo "--- [4] ATH11K fw_stats (both PHY) ---"
-for p in phy1 phy2; do
+for p in $PHY_LIST; do
   echo "### $p fw_stats"; cat "/sys/kernel/debug/ieee80211/$p/ath11k/fw_stats" 2>/dev/null | head -120
 done
 
 echo "--- [5] ATH11K ext_rx/ext_tx stats (both PHY) ---"
-for p in phy1 phy2; do
+for p in $PHY_LIST; do
   echo "### $p ext_rx_stats"; cat "/sys/kernel/debug/ieee80211/$p/ath11k/ext_rx_stats" 2>/dev/null | head -120
   echo "### $p ext_tx_stats"; cat "/sys/kernel/debug/ieee80211/$p/ath11k/ext_tx_stats" 2>/dev/null | head -80
 done
 
-echo "--- [6] HTT stats (type 0 default) ---"
-for p in phy1 phy2; do
-  echo "### $p htt_stats"; cat "/sys/kernel/debug/ieee80211/$p/ath11k/htt_stats" 2>/dev/null | grep -iE "ring|drop|empty|recovery|error|pkt|mpdu|rx_" | head -80
+echo "--- [6] HTT stats (explicit type 1 = TX PDEV stats) ---"
+# Forensics daemon cycles htt_stats_type (8/1/4/2) every 5s. This ath11k build
+# IGNORES writes of 0 (it keeps the previous type), so we must pin an explicit
+# valid type. Type 1 = HTT_TX_PDEV_STATS: hw_queued/reaped, tx_xretry,
+# mpdus_ack_failed, seq_failed_queueing, hw_paused/flush -- the TX-failure chain
+# most relevant to a handshake storm. EAPOL m1..m4 (type 8) and TXQ scheduler
+# (type 4) are captured continuously by ath11k_drv_forensics.sh.
+for p in $PHY_LIST; do
+  echo 1 > "/sys/kernel/debug/ieee80211/$p/ath11k/htt_stats_type" 2>/dev/null
+  echo "### $p htt_stats type1"; cat "/sys/kernel/debug/ieee80211/$p/ath11k/htt_stats" 2>/dev/null | head -60
+  echo 8 > "/sys/kernel/debug/ieee80211/$p/ath11k/htt_stats_type" 2>/dev/null
+  echo "### $p htt_stats type8 (EAPOL m1..m4)"; cat "/sys/kernel/debug/ieee80211/$p/ath11k/htt_stats" 2>/dev/null | grep -iE "m[1-4]_packets|g[1-2]_packets|not_to_fw|invalid" | head -20
 done
 
 echo "--- [7] CE interrupts ---"
@@ -99,7 +119,7 @@ echo "### unpurged vmareas"; awk '$0 ~ /unpurged/ {n++; b+=$2} END{printf "entri
 echo "### VmallocUsed/KernelStack/PageTables"; grep -E "VmallocUsed|KernelStack|PageTables" /proc/meminfo 2>/dev/null
 
 echo "--- [8] hostapd clients (authorized/assoc) ---"
-for p in phy1 phy2; do
+for p in $PHY_LIST; do
   echo "### $p"; iwinfo ${p}-ap0 assoclist 2>/dev/null | head -30
 done
 
