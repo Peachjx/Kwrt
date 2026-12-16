@@ -32,8 +32,11 @@ mkdir -p package/kernel/mac80211/patches/ath11k
 cp devices/qualcommax_ipq807x/patches/901-A_ptk_replace.patch package/kernel/mac80211/patches/ath11k/901-ath11k-ptk-replace.patch
 cp devices/qualcommax_ipq807x/patches/902-B_rx_uaf.patch package/kernel/mac80211/patches/ath11k/902-ath11k-rx-uaf.patch
 cp devices/qualcommax_ipq807x/patches/903-C_firmware_recovery.patch package/kernel/mac80211/patches/ath11k/903-ath11k-firmware-recovery.patch
+# 954: kmalloc-backed rx ring buffers (PR#24713 essence on top of LiBwrt 951); mitigates SUnreclaim growth / DP init -12
+cp devices/qualcommax_ipq807x/patches/954-kmalloc-rx-ring.patch package/kernel/mac80211/patches/ath11k/954-kmalloc-rx-ring-buffers.patch
 # remove from top-level so workflow Apply patches does not try to apply them to openwrt tree
 rm -f devices/qualcommax_ipq807x/patches/901-A_ptk_replace.patch
 rm -f devices/qualcommax_ipq807x/patches/902-B_rx_uaf.patch
 rm -f devices/qualcommax_ipq807x/patches/903-C_firmware_recovery.patch
-echo 'A+B+C patches staged into package/kernel/mac80211/patches/ath11k/'
+rm -f devices/qualcommax_ipq807x/patches/954-kmalloc-rx-ring.patch
+echo 'A+B+C+954 patches staged into package/kernel/mac80211/patches/ath11k/'
