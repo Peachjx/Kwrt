@@ -1,0 +1,76 @@
+From: WorkBuddy <workbuddy@example.com>
+Date: Thu, 17 Dec 2026 00:15:00 +0800
+Subject: [PATCH] wifi: ath11k: use kmalloc-backed skbs for rx ring buffers
+
+Apply the essence of upstream OpenWrt PR #24713 on top of the LiBwrt
+951 private-page-frag-cache patch.
+
+The 951 patch gives each RXDMA ring a private page_frag_cache and posts
+long-lived 2KB skb heads via page_frag_alloc()+build_skb(). While this
+avoids cross-ring lifetime mixing, each 2KB head still pins a 32KB
+high-order page until every skb carved from that fragment is freed.
+Under steady PPDU churn the pinned set grows (measured 97.8MB
+SUnreclaim with only 66MB available on this AX3600/IPQ8074), and ath11k
+reload ends in "failed to init DP: -12" when order-9 pages run out.
+
+Allocate the RXDMA ring buffers with alloc_skb(GFP_ATOMIC) instead:
+kmalloc-backed heads are freed independently and the slab allocator
+refills partial slabs, so pinning cannot compound. NET_SKB_PAD is
+reserved explicitly. The per-ring frag_cache field is left in place
+(harmless) to keep the 951 patch applied cleanly; it is simply no
+longer used for allocation.
+
+Also convert the CE rx post path (ce.c) which 951 did not touch.
+
+Validated upstream on a 9-node IPQ8074 fleet: MemAvailable flat over
+54h (PR #24713).
+
+--- a/drivers/net/wireless/ath/ath11k/dp_rx.c
++++ b/drivers/net/wireless/ath/ath11k/dp_rx.c
+@@ -345,26 +345,12 @@
+ static struct sk_buff *
+ ath11k_dp_rx_alloc_skb(struct dp_rxdma_ring *rx_ring, unsigned int len)
+ {
+-	struct page_frag_cache *cache = &rx_ring->frag_cache;
+-	gfp_t gfp_mask = GFP_ATOMIC | __GFP_NOWARN;
+ 	struct sk_buff *skb;
+-	void *data;
+ 
+ 	len += NET_SKB_PAD;
+-	len = SKB_HEAD_ALIGN(len);
+-
+-	if (sk_memalloc_socks())
+-		gfp_mask |= __GFP_MEMALLOC;
+-
+-	/* Refill paths serialize the per-ring cache with the SRNG lock. */
+-	data = page_frag_alloc(cache, len, gfp_mask);
+-	if (!data)
+-		return NULL;
+-	skb = build_skb(data, len);
+-	if (!skb) {
+-		page_frag_free(data);
++	skb = alloc_skb(len, GFP_ATOMIC | __GFP_NOWARN);
++	if (!skb)
+ 		return NULL;
+-	}
+ 
+ 	skb_reserve(skb, NET_SKB_PAD);
+ 
+--- a/drivers/net/wireless/ath/ath11k/ce.c
++++ b/drivers/net/wireless/ath/ath11k/ce.c
+@@ -331,12 +331,13 @@
+ 
+ 	spin_lock_bh(&ab->ce.ce_lock);
+ 	while (pipe->rx_buf_needed) {
+-		skb = dev_alloc_skb(pipe->buf_sz);
++		skb = alloc_skb(pipe->buf_sz + NET_SKB_PAD, GFP_ATOMIC);
+ 		if (!skb) {
+ 			ret = -ENOMEM;
+ 			goto exit;
+ 		}
+ 
++		skb_reserve(skb, NET_SKB_PAD);
+ 		WARN_ON_ONCE(!IS_ALIGNED((unsigned long)skb->data, 4));
+ 
+ 		paddr = dma_map_single(ab->dev, skb->data,
+--
