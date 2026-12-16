@@ -1,0 +1,14 @@
+{
+	"admin/network/bandix": {
+		"title": "Bandix 流量管理",
+		"order": 15,
+		"action": {
+			"type": "view",
+			"path": "bandix"
+		},
+		"depends": {
+			"acl": [ "luci-app-bandix" ],
+			"uci": { "bandix": true }
+		}
+	}
+}
