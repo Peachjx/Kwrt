@@ -52,6 +52,14 @@ cp "$PD/9A_ptk_replace.patch"   package/kernel/mac80211/patches/nss/ath11k/9901-
 cp "$PD/954-kmalloc-rx-ring.patch" package/kernel/mac80211/patches/nss/ath11k/9993-ath11k-kmalloc-rx-ring.patch
 echo "954 kmalloc rx ring staged (after native 951)"
 
+# 2a4) 956: halve RXDMA buffer ring after 951+954.
+#     954 removed high-order page pinning but left ~4096 kmalloc-4k skbs
+#     posted per pdev; NSS sw desc pool is 3 * DP_RXDMA_BUF_RING_SIZE.
+#     Shrink the ring entry count only. REFILL_RING_SIZE/NSS_REFILL_RING_SIZE
+#     are rx_buf_len in bytes (2048/1816) and must stay unchanged.
+cp "$PD/956-shrink-rings-nss.patch" package/kernel/mac80211/patches/nss/ath11k/9994-ath11k-shrink-rings.patch
+echo "956 shrink rings staged (after 954)"
+
 # 2b) PR #26161 恢复系列（957-968）——不 stage。
 # 结论：这批未合主线的 RFC 补丁与 LiBwrt 25.12-nss 的 NSS 驱动树系统性不兼容：
 #   958/9C/960 改同一片 CRASH_FLUSH 逻辑(多次 Hunk FAILED)；
@@ -73,6 +81,7 @@ rm -f "$PD"/9A_ptk_replace.patch "$PD"/9B_rx_uaf.patch "$PD"/9C_firmware_recover
 rm -f "$PD"/901-A_ptk_replace.patch "$PD"/902-B_rx_uaf.patch \
       "$PD"/950-ce-irq-ahb.patch "$PD"/951-crash-irq.patch "$PD"/955-shrink-rings.patch
 rm -f "$PD"/954-kmalloc-rx-ring.patch
+rm -f "$PD"/956-shrink-rings-nss.patch
 # Config-images 在 target 下是被污染成 ath11k dp.h 的旧版本；删掉后由
 # workflow 的 `cp -rn devices/common/patches` 用正确的 config 补丁填充。
 rm -f "$PD"/Config-images.patch
