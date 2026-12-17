@@ -1,0 +1,57 @@
+From: WorkBuddy <workbuddy@example.com>
+Date: Thu, 17 Dec 2026 14:40:00 +0800
+Subject: [PATCH] wifi: ath11k: halve RXDMA buffer ring for 512MB ipq807x
+
+After 954 the RXDMA ring buffers are kmalloc-backed skbs. The 4096-entry
+buffer ring still posts thousands of 4KB skbs per pdev, and the NSS RX
+descriptor pool is sized as 3 * DP_RXDMA_BUF_RING_SIZE, so sustained churn
+ratchets slab/SUnreclaim upward even though high-order page pinning is gone.
+
+Halve the posted buffer ring to 2048 entries and the monitor descriptor
+ring to 2048. Keep ATH11K_DP_RXDMA_REFILL_RING_SIZE and
+ATH11K_DP_RXDMA_NSS_REFILL_RING_SIZE unchanged: in this tree they are
+rx_buf_len in bytes (2048/1816), not ring entry counts; reducing them would
+truncate 1500-byte frames. Monitor rings in the default profile are also
+halved to match the 512M profile.
+
+Tested-on: IPQ8074 hw2.0 (AX3600)
+---
+ drivers/net/wireless/ath/ath11k/dp.h | 4 ++--
+ drivers/net/wireless/ath/ath11k/hw.h | 6 +++---
+ 2 files changed, 5 insertions(+), 5 deletions(-)
+
+--- a/drivers/net/wireless/ath/ath11k/dp.h
++++ b/drivers/net/wireless/ath/ath11k/dp.h
+@@ -239,7 +239,7 @@
+ #define DP_REO_EXCEPTION_RING_SIZE	128
+ #define DP_REO_CMD_RING_SIZE		256
+ #define DP_REO_STATUS_RING_SIZE		2048
+-#define DP_RXDMA_BUF_RING_SIZE		4096
++#define DP_RXDMA_BUF_RING_SIZE		2048
+ #define DP_RXDMA_REFILL_RING_SIZE	ATH11K_DP_RXDMA_REFILL_RING_SIZE
+ #define DP_RXDMA_NSS_REFILL_RING_SIZE	ATH11K_DP_RXDMA_NSS_REFILL_RING_SIZE
+ #define DP_RXDMA_ERR_DST_RING_SIZE	1024
+@@ -246,7 +246,7 @@
+ #define DP_RXDMA_MON_STATUS_RING_SIZE	ATH11K_DP_RXDMA_MON_STATUS_RING_SIZE
+ #define DP_RXDMA_MONITOR_BUF_RING_SIZE	ATH11K_DP_RXDMA_MONITOR_BUF_RING_SIZE
+ #define DP_RXDMA_MONITOR_DST_RING_SIZE	ATH11K_DP_RXDMA_MONITOR_BUF_RING_SIZE
+-#define DP_RXDMA_MONITOR_DESC_RING_SIZE	4096
++#define DP_RXDMA_MONITOR_DESC_RING_SIZE	2048
+ 
+ #define DP_RX_RELEASE_RING_NUM	3
+ 
+--- a/drivers/net/wireless/ath/ath11k/hw.h
++++ b/drivers/net/wireless/ath/ath11k/hw.h
+@@ -35,9 +35,9 @@
+ #define TARGET_NUM_STATIONS(ab) (ab->hw_params.num_vdevs_peers[ab->qmi.target_mem_mode].num_peers)
+ #define ATH11K_QMI_TARGET_MEM_MODE		ATH11K_QMI_TARGET_MEM_MODE_DEFAULT
+ #define ATH11K_DP_TX_COMP_RING_SIZE		32768
+-#define ATH11K_DP_RXDMA_MON_STATUS_RING_SIZE	1024
+-#define ATH11K_DP_RXDMA_MONITOR_BUF_RING_SIZE	4096
+-#define ATH11K_DP_RXDMA_MONITOR_DST_RING_SIZE	2048
++#define ATH11K_DP_RXDMA_MON_STATUS_RING_SIZE	512
++#define ATH11K_DP_RXDMA_MONITOR_BUF_RING_SIZE	2048
++#define ATH11K_DP_RXDMA_MONITOR_DST_RING_SIZE	1024
+ #define ATH11K_DP_RXDMA_REFILL_RING_SIZE	2048
+ #define ATH11K_DP_RXDMA_NSS_REFILL_RING_SIZE	2048
+ #endif
